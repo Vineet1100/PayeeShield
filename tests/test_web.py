@@ -133,6 +133,7 @@ def test_full_visit_through_the_api(client):
         "/api/judge", json={"amount": 42.5, "at_hour": 3, "online": False, "preset": True}
     ).get_json()
     assert j["flagged"] and j["pattern"] and not j["outlier"] and 4 in j["done"]
+    assert j["drivers"][0]["text"] == "time 03:00 (usually 14:00)"
 
     # the pages show what happened
     assert "4 of 4 missions complete" in client.get("/").get_data(as_text=True)
@@ -206,6 +207,12 @@ def test_large_approved_purchase_is_flagged(lab):
     lab.pay_online("4111111111111111", lab.cvv_now(), 1500, 14)
     lab.decide("approve")
     assert lab.alerts and lab.alerts[0].sev == "med" and "Unusually large" in lab.alerts[0].title
+
+
+def test_pattern_alert_names_the_main_factor(lab):
+    lab.scan(True)
+    assert lab.tap(42.5, 3).ok
+    assert "Main factor: time 03:00 (usually 14:00)." in lab.alerts[0].text
 
 
 def test_session_store_evicts_least_recent():

@@ -306,8 +306,23 @@
     $("vLt").textContent = "flags above " + j.lof_limit.toFixed(2);
     $("vOut").textContent = j.flagged ? "FLAGGED" : "LOOKS NORMAL"; $("vOut").className = j.flagged ? "bad" : "ok";
     $("vWhy").textContent = j.outlier ? "Amount is far outside normal spending" : j.pattern ? "Amount, time and channel don't match the owner" : "Fits the owner's usual spending";
+    showDrivers(j);
     if (preset) refresh();
     return j;
+  }
+  // each feature's share of the LOF score, with a bar scaled to the biggest one
+  function showDrivers(j) {
+    const top = Math.max(...j.drivers.map((d) => d.impact), 0.01);
+    $("vDrivers").replaceChildren(...j.drivers.map((d) => {
+      const li = document.createElement("li"), name = document.createElement("span");
+      const val = document.createElement("b"), bar = document.createElement("i");
+      name.textContent = d.text;
+      val.className = "num"; val.textContent = (d.impact > 0 ? "+" : "") + d.impact.toFixed(2);
+      bar.style.width = (100 * Math.max(0, d.impact)) / top + "%";
+      if (!j.pattern) bar.className = "med";
+      li.append(name, val, bar);
+      return li;
+    }));
   }
   function showAI() {
     $("aiAmtV").textContent = fmt(ai.amount); $("aiHourV").textContent = String(ai.hour).padStart(2, "0") + ":00";

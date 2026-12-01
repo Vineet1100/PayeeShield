@@ -301,13 +301,16 @@ class CardLab:
             "pattern": s.lof_flagged,
             "flagged": s.flagged,
             "reason": s.reason,
+            "drivers": [
+                {"text": fraud.describe(d), "impact": d["impact"]}
+                for d in fraud.explain(amount, hour, online)
+            ],
         }
 
     def judge_preset(self, amount: float, hour: int, online: bool) -> dict:
         j = self.judge(amount, hour, online)
-        if (
-            j["pattern"] and not j["outlier"] and hour < 6
-        ):  # caught the 3 AM lunch: mission complete
+        # caught the 3 AM lunch: mission complete
+        if j["pattern"] and not j["outlier"] and hour < 6:
             self.done.add(4)
         return j
 
@@ -364,12 +367,14 @@ class CardLab:
                         )
                     )
                 elif s.lof_flagged:
+                    main = fraud.describe(fraud.explain(e.amount, e.hour, e.channel == "Online")[0])
                     found.append(
                         Alert(
                             ("lof", e.id),
                             "med",
                             f"Unusual purchase pattern (${e.amount:,.2f} at {e.hour}:00)",
-                            "The model rates this amount, time and channel as unlike the owner's history.",
+                            "The model rates this amount, time and channel as unlike the owner's "
+                            f"history. Main factor: {main}.",
                         )
                     )
         for a in found:

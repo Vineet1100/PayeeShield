@@ -4,7 +4,6 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Up next
 
-- [ ] **Explain each alert.** Show which features (amount, hour, channel) pushed a purchase over the line, so an analyst can see why it was flagged.
 - [ ] **Impossible-travel rule.** Flag two in-store payments from merchants in different cities too close together in time to be real.
 - [ ] **Merchant risk check.** Score merchants by their decline and alert history and flag purchases from new or high-risk merchants.
 - [ ] **Signed webhooks for merchants.** Send payment results to merchants as webhooks signed with HMAC and a timestamp, with replay protection on the receiving side.
@@ -17,6 +16,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
+- 2026-12-01: Fraud alerts now name the feature that drove them (amount, hour or channel), measured by resetting each one to the cardholder's typical value, and the fraud AI mission, bank API and MCP tool show the full breakdown.
 - 2026-11-27: The live demo's bank page now charts the approval rate over time (a new per-minute SQL report with a running rate), blocked attempts by reason and alerts by severity.
 - 2026-11-26: Added a threshold A/B test that scores two fraud-alert thresholds on the same traffic and compares fraud caught and good customers flagged with an exact McNemar test.
 - 2026-11-25: Added a labelled test set that compares the robust z-score, Local Outlier Factor and Isolation Forest on precision, recall and false-positive rate, with the results table in the README.

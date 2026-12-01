@@ -243,13 +243,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def score(request: Request):
         client, body = await authenticate(request, "fraud:score")
         req = parse(ScoreRequest, body)
-        result = fraud.score(float(req.amount), req.hour, req.channel == "online")
+        amount, online = float(req.amount), req.channel == "online"
+        result = fraud.score(amount, req.hour, online)
         log(client.id, "score", amount=req.amount, flagged=result.flagged)
         return {
             "flagged": result.flagged,
             "reason": result.reason,
             "robust_z": result.robust_z,
             "pattern_flagged": result.lof_flagged,
+            "drivers": fraud.explain(amount, req.hour, online),
         }
 
     @app.get("/v1/alerts")

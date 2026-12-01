@@ -53,8 +53,9 @@ def create_server(bank: BankClient) -> MCPServer:
     ) -> dict:
         """Check whether a purchase fits the cardholder's normal spending.
 
-        Returns whether it's flagged, why, the robust z-score of the amount and
-        whether the pattern model flagged it.
+        Returns whether it's flagged, why, the robust z-score of the amount, whether
+        the pattern model flagged it, and how much the amount, hour and channel each
+        raised the pattern score (drivers, largest first).
         """
         return call(
             "POST", "/v1/fraud/score", {"amount": str(amount), "hour": hour, "channel": channel}

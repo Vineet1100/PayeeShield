@@ -85,6 +85,46 @@ def lof_details(amount: float, hour: int, online: bool) -> tuple[float, float]:
     return lof, float(-model[-1].offset_)
 
 
+def explain(amount: float, hour: int, online: bool) -> list[dict]:
+    """How much each feature raises the purchase's Local Outlier Factor, largest first.
+
+    Each feature in turn is reset to the cardholder's typical value while the others stay,
+    and the drop in the score is that feature's impact. A negative impact means the
+    feature makes the purchase look more normal.
+    """
+    h = _history()
+    same_channel = h["online"] == online
+    typical = {
+        "amount": round(float(np.median(h["amount"][same_channel])), 2),
+        "hour": int(np.median(h["hour"][same_channel])),
+        "online": bool(h["online"].mean() > 0.5),
+    }
+    actual = {"amount": amount, "hour": hour, "online": online}
+    rows = [actual] + [{**actual, name: value} for name, value in typical.items()]
+    features = _features(
+        np.array([r["amount"] for r in rows]),
+        np.array([r["hour"] for r in rows]),
+        np.array([r["online"] for r in rows]),
+    )
+    lof = -_model().score_samples(features)
+    drivers = [
+        {"feature": name, "value": actual[name], "typical": typical[name], "impact": impact}
+        for name, impact in zip(typical, np.round(lof[0] - lof[1:], 2).tolist(), strict=True)
+    ]
+    return sorted(drivers, key=lambda d: d["impact"], reverse=True)
+
+
+def describe(driver: dict) -> str:
+    """One driver from explain() as plain text, e.g. "time 03:00 (usually 14:00)"."""
+    value, typical = driver["value"], driver["typical"]
+    if driver["feature"] == "amount":
+        return f"amount ${value:,.2f} (usually ${typical:,.2f})"
+    if driver["feature"] == "hour":
+        return f"time {value:02d}:00 (usually {typical:02d}:00)"
+    channels = {True: "online", False: "in store"}
+    return f"channel {channels[value]} (usually {channels[typical]})"
+
+
 def history() -> list[dict]:
     """The simulated past purchases the model learned from, for charting."""
     h = _history()

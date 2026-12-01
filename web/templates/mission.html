@@ -90,6 +90,7 @@
         <div class="gauge"><small>VERDICT</small><b id="vOut">-</b><span id="vWhy"></span></div>
         <div class="gauge"><small>AMOUNT CHECK (Z-SCORE)</small><b id="vZ" class="num">-</b><span>flags above 3.5</span></div>
         <div class="gauge"><small>PATTERN CHECK (LOF)</small><b id="vL" class="num">-</b><span id="vLt">flags above -</span></div>
+        <div class="gauge drivers"><small>WHAT RAISED THE PATTERN SCORE</small><ul class="bars" id="vDrivers"></ul></div>
       </div>
       <p class="srv">Scored by scikit-learn on the Flask server.</p>
       {% endif %}

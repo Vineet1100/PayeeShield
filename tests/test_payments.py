@@ -138,6 +138,12 @@ def test_unusual_purchases_are_flagged(clients):
     assert score(clients, "1200.00", 14, "online")["flagged"]
     night = score(clients, "42.50", 3, "in_store")
     assert night["flagged"] and night["pattern_flagged"]
+    assert night["drivers"][0]["feature"] == "hour"
+
+
+def test_unusual_purchase_alert_names_the_main_factor(clients, settings):
+    assert tap(clients, settings, amount="1500.00") == "00"
+    assert any("main factor: amount $1,500.00" in t for t in alert_titles(clients))
 
 
 def test_stats(clients, settings, cvv):

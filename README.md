@@ -26,6 +26,8 @@ The demo is a Flask app (`web/`) with a page for each mission (pay in store, pay
 - amounts far outside normal spending, using a robust z-score (median/MAD with NumPy)
 - unusual combinations of amount, time of day and channel, using a scikit-learn Local Outlier Factor model trained on spending history
 
+Each pattern alert also says what drove it. `bank/fraud.py` resets the amount, the hour and the channel in turn to the cardholder's typical value and measures how far the LOF score falls, so the 3 AM lunch reads "main factor: time 03:00 (usually 14:00)" instead of just "unusual". The fraud AI mission shows the same breakdown as bars for every purchase you try, and the bank API and MCP server return it as `drivers`.
+
 New alerts show up in the app and as a macOS notification. There's also a Plotly chart of each purchase against the spending history.
 
 On the model: I started with Isolation Forest, but on five out-of-pattern test purchases it caught 2 and LOF caught all 5. The history has no night-time purchases, and tree splits only cover the range seen in training, so the forest couldn't tell that 3 AM was unusual.
@@ -120,6 +122,8 @@ sqlite3 -header -column ledger.db < queries/hourly_volume.sql
 ```
 
 The same reports are served as JSON from `GET /v1/reports/{name}` (for example `/v1/reports/hourly_volume`) to clients with the `stats:read` scope. Only the names of files in `queries/` are accepted, so a caller can't send SQL.
+
+`POST /v1/fraud/score` returns the verdict, the reason, the robust z-score and `drivers`: how much the amount, hour and channel each raised the pattern score, largest first. Fraud alerts from the pattern model name the main factor in their title.
 
 **MCP server.** Gives an AI agent four read-only tools: `score_transaction`, `list_fraud_alerts`, `get_payment_stats` and `get_ledger_report` (the reports above). It can't move money or see card numbers, and its credentials can't reach the payment endpoints even if the server is compromised. Add it to an MCP client (for example Claude Desktop) like this:
 

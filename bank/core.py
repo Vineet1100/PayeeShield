@@ -187,9 +187,12 @@ class Bank:
         if "denied" in tx.reason:
             self.ledger.add_alert(tx_id, "high", "purchase denied by cardholder")
         if tx.approved:
-            result = fraud.score(float(tx.amount), tx.hour, tx.channel == "online")
+            amount, online = float(tx.amount), tx.channel == "online"
+            result = fraud.score(amount, tx.hour, online)
             if result.flagged:
-                self.ledger.add_alert(tx_id, "medium", f"unusual purchase: {result.reason}")
+                main = fraud.describe(fraud.explain(amount, tx.hour, online)[0])
+                title = f"unusual purchase: {result.reason}; main factor: {main}"
+                self.ledger.add_alert(tx_id, "medium", title)
 
     def pending(self) -> list[Approval]:
         with self._lock:

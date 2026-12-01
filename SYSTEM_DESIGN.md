@@ -48,7 +48,7 @@ flowchart LR
 | Terminals and checkouts | API clients | Nothing secret about the card. They only see response codes. |
 | Cardholder's device | `approval_signature()` | Device key. Signs "approve" or "deny" after a Touch ID check. |
 | Bank API | `bank/api.py`, `bank/core.py` | Every decision. The only component that holds all keys. |
-| Fraud monitor | `bank/fraud.py`, `Bank._monitor()` | Reads the ledger and writes alerts to it. |
+| Fraud monitor | `bank/fraud.py`, `Bank._monitor()` | Reads the ledger and writes alerts to it. Each model alert names the feature (amount, hour or channel) that raised its score most. |
 | Ledger | `bank/ledger.py`, `queries/` | Transactions and alerts, with tokenized card numbers only. Amounts in integer cents. |
 | MCP server | `mcp_server/server.py` | Read-only fraud credentials. Cannot move money. |
 | Live demo | `web/` | One in-memory SQLite ledger per visitor (same `Ledger` class and `queries/` reports, charted on the bank page), capped at 300 attempts and dropped after 2 idle hours. Stores a demo token, never the card number. |
@@ -150,7 +150,7 @@ The MCP server is the most interesting part to secure, because whatever an AI ag
 - **No network port.** stdio only, so there is nothing to attack over the network.
 - **No secrets in output.** The bank never returns card numbers, CVVs or keys, so no tool can leak them.
 - **Validated input.** Amount, hour, channel and limit are range-checked, and a report name must match a file in `queries/`, before any request is made.
-- **Prompt injection.** Alert text comes from fixed templates, and merchant ids are restricted to `[a-z0-9-]`, so a merchant can't plant instructions for the agent inside an alert.
+- **Prompt injection.** Alert text comes from fixed templates (the main-factor note is built only from numbers and fixed words), and merchant ids are restricted to `[a-z0-9-]`, so a merchant can't plant instructions for the agent inside an alert.
 - **TLS for remote banks.** The client refuses to send credentials over plain HTTP to anything other than localhost.
 
 ## Deployment
