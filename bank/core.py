@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import fraud
+from . import fraud, geo
 from .config import Settings
 from .cvv import DynamicCVV
 from .ledger import Ledger
@@ -186,6 +186,14 @@ class Bank:
             self.ledger.add_alert(tx_id, "high", "stolen card data used online")
         if "denied" in tx.reason:
             self.ledger.add_alert(tx_id, "high", "purchase denied by cardholder")
+        if tx.approved and tx.channel == "in_store":
+            prev = self.ledger.last_in_store_payment(tx.card_ref, tx_id)
+            if prev:
+                title = geo.impossible_travel(
+                    prev["merchant_id"], prev["at"], tx.merchant_id, tx.at
+                )
+                if title:
+                    self.ledger.add_alert(tx_id, "high", title)
         if tx.approved:
             amount, online = float(tx.amount), tx.channel == "online"
             result = fraud.score(amount, tx.hour, online)

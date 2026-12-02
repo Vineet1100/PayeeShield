@@ -11,13 +11,21 @@ from bank.security import approval_signature, card_cryptogram
 PAN = "4111111111111111"
 
 
-def tap(clients, settings, amount="42.50", atc=1, key=None, signed_amount=None):
+def tap(
+    clients,
+    settings,
+    amount="42.50",
+    atc=1,
+    key=None,
+    signed_amount=None,
+    merchant="corner-market",
+):
     cents = int(float(signed_amount or amount) * 100)
-    cryptogram = card_cryptogram(key or settings.card_key, PAN, cents, "corner-market", atc)
+    cryptogram = card_cryptogram(key or settings.card_key, PAN, cents, merchant, atc)
     payload = {
         "pan": PAN,
         "amount": amount,
-        "merchant_id": "corner-market",
+        "merchant_id": merchant,
         "atc": atc,
         "cryptogram": cryptogram,
     }
@@ -68,6 +76,21 @@ def test_card_testing_raises_an_alert(clients, settings):
     for atc in range(3):
         tap(clients, settings, atc=atc, key=b"x" * 32)
     assert "3 blocked in_store attempts in 5 minutes" in alert_titles(clients)
+
+
+def test_impossible_travel_raises_an_alert(clients, settings):
+    # a cloned card used in Vancouver seconds after the real one paid in Toronto
+    assert tap(clients, settings, atc=1) == "00"
+    assert tap(clients, settings, atc=2, merchant="harbour-books") == "00"
+    assert any(
+        t.startswith("impossible travel: Toronto to Vancouver") for t in alert_titles(clients)
+    )
+
+
+def test_repeat_purchases_in_one_city_raise_no_travel_alert(clients, settings):
+    assert tap(clients, settings, atc=1) == "00"
+    assert tap(clients, settings, atc=2) == "00"
+    assert not any("impossible travel" in t for t in alert_titles(clients))
 
 
 # online

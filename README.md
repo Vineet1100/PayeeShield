@@ -23,6 +23,7 @@ The demo is a Flask app (`web/`) with a page for each mission (pay in store, pay
 - 3+ blocked attempts in the same channel within 5 minutes (pandas `groupby` + time-based `rolling`)
 - an expired CVV being used, which suggests leaked card data
 - a purchase the cardholder denied
+- impossible travel in the bank API: two in-store payments in different cities closer together than a 900 km/h flight allows (haversine distance between the merchants' cities, `bank/geo.py`), which points to a cloned card
 - amounts far outside normal spending, using a robust z-score (median/MAD with NumPy)
 - unusual combinations of amount, time of day and channel, using a scikit-learn Local Outlier Factor model trained on spending history
 

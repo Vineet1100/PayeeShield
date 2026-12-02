@@ -104,6 +104,14 @@ class Ledger:
             (channel, since),
         ).fetchone()[0]
 
+    def last_in_store_payment(self, card_ref: str, before_id: int):
+        """The card's last approved in-store payment before row ``before_id``."""
+        return self._db.execute(
+            "SELECT merchant_id, at FROM transactions WHERE card_ref = ? AND channel = 'in_store'"
+            " AND approved = 1 AND id < ? ORDER BY id DESC LIMIT 1",
+            (card_ref, before_id),
+        ).fetchone()
+
     def alerts(self, limit: int) -> list[dict]:
         """Newest first, with the transaction details an analyst needs."""
         rows = self._db.execute(
