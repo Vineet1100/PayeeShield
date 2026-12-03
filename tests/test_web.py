@@ -163,6 +163,42 @@ def test_unlock_window_expires(lab):
     assert not lab.tap(10, 12).ok
 
 
+def test_paying_in_two_far_cities_flags_impossible_travel(lab):
+    lab.scan(True)
+    assert lab.tap(20, 12, "corner-market").ok
+    lab.clock.t += 600
+    lab.scan(True)
+    e = lab.tap(30, 12, "harbour-books")
+    assert e.ok and e.merchant == "harbour-books"
+    travel = [a for a in lab.alerts if a.key == ("travel", e.id)]
+    assert len(travel) == 1 and travel[0].sev == "high"
+    assert travel[0].title == "Impossible travel: Toronto to Vancouver, 3,359 km in 10 min"
+
+
+def test_same_city_or_slow_trips_raise_no_travel_alert(lab):
+    for merchant, wait in [
+        ("corner-market", 0),
+        ("corner-market", 60),
+        ("harbour-books", 6 * 3600),
+    ]:
+        lab.clock.t += wait
+        lab.scan(True)
+        assert lab.tap(20, 12, merchant).ok
+    lab.clock.t += 60
+    assert not lab.tap(20, 12, "plateau-cafe").ok  # declined taps aren't a journey
+    assert not any(a.key[0] == "travel" for a in lab.alerts)
+
+
+def test_tap_api_takes_a_known_terminal_only(client):
+    client.post("/api/scan", json={"finger": "owner"})
+    r = client.post("/api/tap", json={"amount": 5, "hour": 12, "merchant": "plateau-cafe"})
+    assert r.get_json()["entry"]["merchant"] == "plateau-cafe"
+    for bad in ["northwind-electronics", "<script>", 7, ["corner-market"]]:
+        assert client.post("/api/tap", json={"amount": 5, "merchant": bad}).status_code == 400
+    html = client.get("/mission/store").get_data(as_text=True)
+    assert '<option value="harbour-books">Harbour Books, Vancouver</option>' in html
+
+
 def test_three_wrong_fingers_lock_the_sensor(lab):
     assert [lab.scan(False)["result"] for _ in range(3)] == ["fail", "fail", "lockout"]
     assert lab.scan(True)["result"] == "locked"

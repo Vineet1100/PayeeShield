@@ -49,9 +49,10 @@
       {% if m == 1 %}
       <div class="row">
         <div class="field" style="flex:1 1 160px"><label for="posAmt">AMOUNT (CAD)</label><input class="input num" id="posAmt" type="number" min="0.01" step="0.01" value="42.50"></div>
+        <div class="field" style="flex:1 1 200px"><label for="posStore">TERMINAL</label><select class="input" id="posStore">{% for id, label in stores.items() %}<option value="{{ id }}">{{ label }}</option>{% endfor %}</select></div>
         <button class="btn gold" id="tapBtn">Tap card at terminal</button>
       </div>
-      <div class="lcd" id="lcd"><div class="big">TAP CARD</div><div>Corner Market terminal ready</div></div>
+      <div class="lcd" id="lcd"><div class="big">TAP CARD</div><div>Terminal ready</div></div>
       {% elif m == 2 %}
       <div class="row">
         <div class="field" style="flex:2 1 200px"><label for="coPan">CARD NUMBER</label><input class="input num" id="coPan" value="4111 1111 1111 1111" autocomplete="off" readonly aria-describedby="panNote">

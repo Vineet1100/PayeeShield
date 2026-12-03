@@ -33,7 +33,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from bank import fraud
 
 from .content import BRIEF, FLOW, MISSIONS
-from .lab import CARD_PAN, SessionStore
+from .lab import CARD_PAN, MERCHANTS, STORES, SessionStore
 
 ROUTE_TO_MISSION = {m["route"]: n for n, m in MISSIONS.items()}
 
@@ -181,6 +181,7 @@ def create_app(config: dict | None = None) -> Flask:
             prev=MISSIONS.get(m - 1),
             next=MISSIONS.get(m + 1),
             pan=CARD_PAN,
+            stores=STORES,
         )
 
     @app.get("/store")
@@ -223,7 +224,10 @@ def create_app(config: dict | None = None) -> Flask:
     def tap():
         data = request.get_json()
         with g.lab.lock:
-            e = g.lab.tap(_amount(data, 42.5), _hour())
+            merchant = data.get("merchant", MERCHANTS["In-Store"])
+            if not isinstance(merchant, str) or merchant not in STORES:
+                abort(400)
+            e = g.lab.tap(_amount(data, 42.5), _hour(), merchant)
             return jsonify(entry=e.public(), state=g.lab.state())
 
     @app.post("/api/pay")

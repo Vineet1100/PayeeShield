@@ -4,7 +4,6 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Up next
 
-- [ ] **Impossible travel in the live demo.** Let the in-store mission pick the terminal's city so visitors can trigger the bank's impossible-travel alert.
 - [ ] **Merchant risk check.** Score merchants by their decline and alert history and flag purchases from new or high-risk merchants.
 - [ ] **Signed webhooks for merchants.** Send payment results to merchants as webhooks signed with HMAC and a timestamp, with replay protection on the receiving side.
 - [ ] **Key rotation.** Support several active keys per client with key ids, so keys can be rotated without downtime.
@@ -16,6 +15,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
+- 2026-12-03: The live demo's pay-in-store mission now lets visitors pick a terminal in Toronto, Montreal, Calgary or Vancouver, and paying in two far-apart cities minutes apart raises the impossible-travel alert.
 - 2026-12-02: The bank API now raises a high alert for impossible travel, when two in-store payments come from cities too far apart to reach in the time between them.
 - 2026-12-01: Fraud alerts now name the feature that drove them (amount, hour or channel), measured by resetting each one to the cardholder's typical value, and the fraud AI mission, bank API and MCP tool show the full breakdown.
 - 2026-11-27: The live demo's bank page now charts the approval rate over time (a new per-minute SQL report with a running rate), blocked attempts by reason and alerts by severity.

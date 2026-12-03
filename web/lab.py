@@ -11,12 +11,14 @@ Streamlit app (``app.py``) and the bank API (``bank/``):
   payments for 60 s
 - a valid CVV still needs the owner to approve the purchase within 60 s
 - after every attempt the fraud monitor looks across the whole log for card testing,
-  leaked data, denied purchases and spending that doesn't fit the owner
+  leaked data, denied purchases, impossible travel between in-store terminals and spending
+  that doesn't fit the owner
 
 Payment attempts are kept in an in-memory SQLite ledger, the same ``bank.ledger.Ledger``
 the bank API uses, so the bank page can show the analytics SQL from ``queries/``.
 """
 
+import itertools
 import secrets
 import threading
 import time
@@ -26,7 +28,7 @@ from decimal import Decimal
 
 import pyotp
 
-from bank import fraud
+from bank import fraud, geo
 from bank.core import Transaction
 from bank.cvv import DynamicCVV
 from bank.ledger import REPORTS, Ledger
@@ -46,6 +48,8 @@ CARD_REF = "tok_demo"  # the ledger stores a token, never the card number
 LEDGER_CHANNELS = {"In-Store": "in_store", "Online": "online"}
 PAGE_CHANNELS = {v: k for k, v in LEDGER_CHANNELS.items()}
 MERCHANTS = {"In-Store": "corner-market", "Online": "northwind-electronics"}
+# terminals the in-store mission can pick, each in a different city: "Corner Market, Toronto"
+STORES = {m: f"{m.replace('-', ' ').title()}, {c[0]}" for m, c in geo.MERCHANT_CITIES.items()}
 
 
 @dataclass
@@ -58,6 +62,7 @@ class Entry:
     reason: str
     block: bool  # counted as a blocked fraud attempt
     hour: int  # the visitor's local hour, for the fraud model
+    merchant: str
 
     def public(self) -> dict:
         d = asdict(self)
@@ -148,18 +153,26 @@ class CardLab:
                 r["reason"],
                 bool(r["security_block"]),
                 r["hour"],
+                r["merchant_id"],
             )
             for r in self.db.transactions()
         ]
 
     def _record(
-        self, channel: str, amount: float, ok: bool, reason: str, hour: int, block: bool = False
+        self,
+        channel: str,
+        amount: float,
+        ok: bool,
+        reason: str,
+        hour: int,
+        block: bool = False,
+        merchant: str | None = None,
     ) -> Entry:
         tx = Transaction(
             at=self.clock(),
             channel=LEDGER_CHANNELS[channel],
             card_ref=CARD_REF,
-            merchant_id=MERCHANTS[channel],
+            merchant_id=merchant or MERCHANTS[channel],
             amount=Decimal(str(round(float(amount), 2))),
             approved=ok,
             reason=reason,
@@ -172,16 +185,14 @@ class CardLab:
         self._monitor(entries)
         return entries[-1]
 
-    def tap(self, amount: float, hour: int) -> Entry:
+    def tap(self, amount: float, hour: int, merchant: str = MERCHANTS["In-Store"]) -> Entry:
         left = self.unlocked_until - self.clock()
         if left <= 0:
-            return self._record(
-                "In-Store", amount, False, "Chip locked: fingerprint required", hour, block=True
-            )
-        self.done.add(1)
-        return self._record(
-            "In-Store", amount, True, f"Fingerprint verified, {int(left + 0.999)}s left", hour
-        )
+            reason, ok = "Chip locked: fingerprint required", False
+        else:
+            reason, ok = f"Fingerprint verified, {int(left + 0.999)}s left", True
+            self.done.add(1)
+        return self._record("In-Store", amount, ok, reason, hour, block=not ok, merchant=merchant)
 
     def pay_online(self, pan: str, cvv: str, amount: float, hour: int) -> dict:
         """Check an online payment. Returns the logged entry, or a pending approval if the CVV is good."""
@@ -332,6 +343,19 @@ class CardLab:
                             "Repeated failures in a short time look like someone testing a stolen card.",
                         )
                     )
+        paid_in_store = [e for e in entries if e.ok and e.channel == "In-Store"]
+        for prev, e in itertools.pairwise(paid_in_store):
+            title = geo.impossible_travel(prev.merchant, prev.t, e.merchant, e.t)
+            if title:
+                found.append(
+                    Alert(
+                        ("travel", e.id),
+                        "high",
+                        title[0].upper() + title[1:],
+                        "Nobody could get between those terminals that fast, so one of the "
+                        "two cards is probably a clone.",
+                    )
+                )
         for e in entries:
             if "expired" in e.reason:
                 found.append(

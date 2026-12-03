@@ -51,7 +51,7 @@ flowchart LR
 | Fraud monitor | `bank/fraud.py`, `Bank._monitor()` | Reads the ledger and writes alerts to it. Each model alert names the feature (amount, hour or channel) that raised its score most. `bank/geo.py` flags impossible travel between in-store merchants. |
 | Ledger | `bank/ledger.py`, `queries/` | Transactions and alerts, with tokenized card numbers only. Amounts in integer cents. |
 | MCP server | `mcp_server/server.py` | Read-only fraud credentials. Cannot move money. |
-| Live demo | `web/` | One in-memory SQLite ledger per visitor (same `Ledger` class and `queries/` reports, charted on the bank page), capped at 300 attempts and dropped after 2 idle hours. Stores a demo token, never the card number. |
+| Live demo | `web/` | One in-memory SQLite ledger per visitor (same `Ledger` class and `queries/` reports, charted on the bank page), capped at 300 attempts and dropped after 2 idle hours. Stores a demo token, never the card number. The in-store mission picks one of the `bank/geo.py` terminals, so visitors can trigger the impossible-travel alert. |
 
 ## Trust boundaries
 
@@ -114,7 +114,7 @@ Using STRIDE. Every row has a test in `tests/`.
 |---|---|---|---|
 | **Spoofing** a client | Attacker calls the API as a terminal | Per-client HMAC signatures, unknown clients rejected | `test_forged_signature_is_rejected`, `test_unknown_client_is_rejected` |
 | **Spoofing** the cardholder | Thief taps a stolen card | Chip only signs after a fingerprint match | `test_locked_or_cloned_card_is_declined` |
-| **Spoofing** with a cloned card | Copied card used in Vancouver minutes after the real one paid in Toronto | Impossible-travel alert when the distance between two in-store merchants needs more than 900 km/h | `test_impossible_travel_raises_an_alert`, `test_too_fast_between_cities_is_flagged` |
+| **Spoofing** with a cloned card | Copied card used in Vancouver minutes after the real one paid in Toronto | Impossible-travel alert when the distance between two in-store merchants needs more than 900 km/h | `test_impossible_travel_raises_an_alert`, `test_too_fast_between_cities_is_flagged`, `test_paying_in_two_far_cities_flags_impossible_travel` |
 | **Spoofing** the approval | Someone else presses "approve" | Approval signed by the device key after Touch ID | `test_approval_from_another_device_is_declined` |
 | **Tampering** | Terminal or proxy changes the amount | Body hash in the signature; amount inside the cryptogram | `test_tampered_body_is_rejected`, `test_terminal_cannot_change_the_amount` |
 | **Replay** | Resending a captured request, cryptogram, CVV or approval | Nonces, timestamps, card counter, one-time CVV and approval ids | `test_replayed_request_is_rejected`, `test_replayed_cryptogram_is_declined`, `test_cvv_works_only_once`, `test_approval_works_only_once` |

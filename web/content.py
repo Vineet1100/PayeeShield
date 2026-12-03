@@ -5,7 +5,8 @@ MISSIONS = {
         "route": "store",
         "name": "Pay in store",
         "title": "Tap the card at a store",
-        "lead": "First tap without scanning: it gets declined. Then hold the sensor, and tap again before the ring runs out.",
+        "lead": "First tap without scanning: it gets declined. Then hold the sensor, and tap again before the ring runs out. "
+        "Finally, pay at a terminal in another city and watch the bank spot impossible travel.",
         "card": "A stolen card is useless at a terminal. Unlock the chip with a fingerprint and tap.",
         "nova": "tap first to see the decline, then hold the glowing sensor to unlock the card.",
     },
@@ -46,6 +47,7 @@ BRIEF = {
             "Match-on-card biometrics: your real Touch ID on a Mac (through passkeys), simulated elsewhere",
             "15-second unlock window, checked by the server's clock, not the page",
             "3 wrong fingers lock the sensor for 30 seconds",
+            "Pay in two cities minutes apart and the bank flags impossible travel (haversine distance, 900 km/h limit)",
         ],
         "tech": ["Python", "Flask", "macOS Touch ID"],
     },
