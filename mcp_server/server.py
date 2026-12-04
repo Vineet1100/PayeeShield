@@ -78,8 +78,10 @@ def create_server(bank: BankClient) -> MCPServer:
         """Run one of the bank's fixed analytics reports over the ledger.
 
         approval_rate_by_channel: approval rate per channel.
+        approval_rate_by_minute: approval rate per minute, with a running rate.
         blocked_by_reason: attempts stopped by a security control, by reason.
         hourly_volume: attempts and approved spending by hour of day.
+        merchant_risk: merchants by the share of attempts declined or alerted.
         """
         return call("GET", f"/v1/reports/{name}")
 

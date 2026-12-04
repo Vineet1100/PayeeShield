@@ -93,6 +93,34 @@ def test_approval_rate_by_minute_keeps_a_running_rate():
     ]
 
 
+def test_merchant_risk_ranks_by_declines_and_alerts(ledger):
+    ledger.add_alert(ledger.add_transaction(tx(merchant_id="gift-cards")), "high", "x")
+    assert ledger.report("merchant_risk") == [
+        {
+            "merchant_id": "gift-cards",
+            "attempts": 1,
+            "declined": 0,
+            "alerted": 1,
+            "risk_pct": 100.0,
+        },
+        {
+            "merchant_id": "coffee-shop",
+            "attempts": 5,
+            "declined": 2,
+            "alerted": 0,
+            "risk_pct": 40.0,
+        },
+    ]
+
+
+def test_merchant_history_counts_only_earlier_rows(ledger):
+    later = ledger.add_transaction(tx(card_ref="tok_other"))
+    history = ledger.merchant_history("coffee-shop", "tok_other", later)
+    assert dict(history) == {"attempts": 5, "flagged": 2, "card_payments": 0}
+    history = ledger.merchant_history("coffee-shop", "tok_test", later)
+    assert history["card_payments"] == 3
+
+
 def test_stats_are_exact_to_the_cent(ledger):
     assert ledger.stats() == {
         "attempts": 5,

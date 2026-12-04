@@ -93,6 +93,26 @@ def test_repeat_purchases_in_one_city_raise_no_travel_alert(clients, settings):
     assert not any("impossible travel" in t for t in alert_titles(clients))
 
 
+def test_purchase_at_a_high_risk_merchant_raises_an_alert(clients, settings):
+    # a terminal where most attempts fail looks like a card-testing front
+    for atc in range(5):
+        tap(clients, settings, atc=atc, key=b"x" * 32, merchant="plateau-cafe")
+    assert tap(clients, settings, atc=10, merchant="plateau-cafe") == "00"
+    assert "high-risk merchant: 5 of 5 past attempts declined or flagged" in alert_titles(clients)
+
+
+def test_large_first_purchase_at_a_merchant_raises_an_alert(clients, settings):
+    assert tap(clients, settings, amount="600.00", atc=1) == "00"
+    assert tap(clients, settings, amount="600.00", atc=2) == "00"
+    titles = alert_titles(clients)
+    assert titles.count("first purchase at a new merchant, $600.00") == 1
+
+
+def test_small_purchases_raise_no_merchant_alert(clients, settings):
+    assert tap(clients, settings) == "00"
+    assert not any("merchant" in t for t in alert_titles(clients))
+
+
 # online
 
 

@@ -406,6 +406,8 @@ class CardLab:
                 self._alert_keys.add(a.key)
                 a.t = self.clock()
                 self.alerts.insert(0, a)
+                # also in the ledger, so the merchant risk report counts it
+                self.db.add_alert(a.key[1], a.sev, a.title)
         del self.alerts[MAX_ALERTS:]
 
     # ------------------------------------------------------------------ what the page shows

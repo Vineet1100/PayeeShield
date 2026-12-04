@@ -204,6 +204,7 @@ input[type=range]{width:100%;accent-color:var(--holo)}
 .alerts p{margin:0;color:var(--muted);font-size:.86rem}
 .analytics{margin-top:18px}
 .reports{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding:12px 16px 16px}
+.report.wide{grid-column:1/-1}
 .report h3{font:600 .82rem/1.2 var(--f-display);letter-spacing:.08em;text-transform:uppercase;margin:0 0 2px}
 .report a{font-size:.72rem}
 .report table{width:100%;border-collapse:collapse;margin-top:8px;font-size:.86rem}

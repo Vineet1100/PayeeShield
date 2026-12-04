@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import fraud, geo
+from . import fraud, geo, merchants
 from .config import Settings
 from .cvv import DynamicCVV
 from .ledger import Ledger
@@ -195,6 +195,10 @@ class Bank:
                 if title:
                     self.ledger.add_alert(tx_id, "high", title)
         if tx.approved:
+            history = self.ledger.merchant_history(tx.merchant_id, tx.card_ref, tx_id)
+            title = merchants.merchant_risk(history, tx.amount)
+            if title:
+                self.ledger.add_alert(tx_id, "medium", title)
             amount, online = float(tx.amount), tx.channel == "online"
             result = fraud.score(amount, tx.hour, online)
             if result.flagged:

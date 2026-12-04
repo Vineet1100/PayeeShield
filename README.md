@@ -10,7 +10,7 @@ I wanted to see how a few ideas from card security fit together in one place: bi
 
 It runs on the free plan, so if nobody has visited for 15 minutes the first load takes about a minute while the server wakes up.
 
-The demo is a Flask app (`web/`) with a page for each mission (pay in store at a terminal in one of four cities, pay online, attack the card, fraud AI), plus a home page that tracks your progress, a bank server page with the log and alerts, and a how-it-works page. Every rule runs in Python on the server: the fingerprint unlock window, the TOTP codes, the approvals, the attacks, the fraud monitor and the scikit-learn model. Each visitor gets their own card and bank, kept for 2 hours, with payments stored in their own in-memory SQLite ledger. The bank server page runs the analytics SQL from `queries/` on that ledger (approval rate by channel and by minute, blocked attempts by reason, volume by hour) and charts the approval rate over time, blocked attempts by reason and fraud alerts by severity, drawn as server-rendered SVG and HTML so the strict Content Security Policy needs no chart script. The page itself only draws the card, runs the hold-to-scan animation and asks the server what happened. On a Mac it asks for your real fingerprint through Touch ID (using a passkey) and sends purchase approvals as a notification on your laptop. On devices without Touch ID the sensor is simulated.
+The demo is a Flask app (`web/`) with a page for each mission (pay in store at a terminal in one of four cities, pay online, attack the card, fraud AI), plus a home page that tracks your progress, a bank server page with the log and alerts, and a how-it-works page. Every rule runs in Python on the server: the fingerprint unlock window, the TOTP codes, the approvals, the attacks, the fraud monitor and the scikit-learn model. Each visitor gets their own card and bank, kept for 2 hours, with payments stored in their own in-memory SQLite ledger. The bank server page runs the analytics SQL from `queries/` on that ledger (approval rate by channel and by minute, blocked attempts by reason, volume by hour, merchant risk) and charts the approval rate over time, blocked attempts by reason and fraud alerts by severity, drawn as server-rendered SVG and HTML so the strict Content Security Policy needs no chart script. The page itself only draws the card, runs the hold-to-scan animation and asks the server what happened. On a Mac it asks for your real fingerprint through Touch ID (using a passkey) and sends purchase approvals as a notification on your laptop. On devices without Touch ID the sensor is simulated.
 
 ## What it does
 
@@ -24,6 +24,7 @@ The demo is a Flask app (`web/`) with a page for each mission (pay in store at a
 - an expired CVV being used, which suggests leaked card data
 - a purchase the cardholder denied
 - impossible travel: two in-store payments in different cities closer together than a 900 km/h flight allows (haversine distance between the merchants' cities, `bank/geo.py`), which points to a cloned card. The bank API checks every in-store payment, and in the live demo the pay-in-store mission lets you pick the terminal's city (Toronto, Montreal, Calgary or Vancouver) to trigger it
+- merchant risk: an approved purchase at a merchant where at least half of 5+ past attempts were declined or raised an alert (a likely card-testing front), or a first purchase of $500 or more at a merchant the card has never paid (`bank/merchants.py`, bank API only for now)
 - amounts far outside normal spending, using a robust z-score (median/MAD with NumPy)
 - unusual combinations of amount, time of day and channel, using a scikit-learn Local Outlier Factor model trained on spending history
 
@@ -120,6 +121,7 @@ sqlite3 -header -column ledger.db < queries/approval_rate_by_channel.sql
 sqlite3 -header -column ledger.db < queries/approval_rate_by_minute.sql   # with a running rate (window function)
 sqlite3 -header -column ledger.db < queries/blocked_by_reason.sql
 sqlite3 -header -column ledger.db < queries/hourly_volume.sql
+sqlite3 -header -column ledger.db < queries/merchant_risk.sql        # share of attempts declined or alerted, per merchant
 ```
 
 The same reports are served as JSON from `GET /v1/reports/{name}` (for example `/v1/reports/hourly_volume`) to clients with the `stats:read` scope. Only the names of files in `queries/` are accepted, so a caller can't send SQL.

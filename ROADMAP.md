@@ -4,7 +4,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Up next
 
-- [ ] **Merchant risk check.** Score merchants by their decline and alert history and flag purchases from new or high-risk merchants.
+- [ ] **Merchant risk alerts in the live demo.** Raise the bank API's high-risk and new-merchant alerts in the demo's fraud monitor too, with a mission step that shows them.
 - [ ] **Signed webhooks for merchants.** Send payment results to merchants as webhooks signed with HMAC and a timestamp, with replay protection on the receiving side.
 - [ ] **Key rotation.** Support several active keys per client with key ids, so keys can be rotated without downtime.
 - [ ] **Data quality checks.** Validate the ledger (no negative amounts, no duplicate ids, timestamps in order) before analytics runs, and report anything that fails.
@@ -15,6 +15,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
+- 2026-12-04: The bank API now flags purchases at merchants with a bad decline and alert history and large first purchases at new merchants, and a new `merchant_risk.sql` report ranks merchants on the bank page, the API and the MCP server.
 - 2026-12-03: The live demo's pay-in-store mission now lets visitors pick a terminal in Toronto, Montreal, Calgary or Vancouver, and paying in two far-apart cities minutes apart raises the impossible-travel alert.
 - 2026-12-02: The bank API now raises a high alert for impossible travel, when two in-store payments come from cities too far apart to reach in the time between them.
 - 2026-12-01: Fraud alerts now name the feature that drove them (amount, hour or channel), measured by resetting each one to the cardholder's typical value, and the fraud AI mission, bank API and MCP tool show the full breakdown.

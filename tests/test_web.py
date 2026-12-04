@@ -331,6 +331,9 @@ def test_bank_page_shows_the_sql_reports(client):
     html = client.get("/bank").get_data(as_text=True)
     assert "approval_rate_by_channel.sql" in html and "50.0%" in html
     assert "Chip locked: fingerprint required" in html and "$10.00" in html
+    # merchant, attempts, declined, alerted, risk: one of the two taps was declined
+    row = ["corner-market", "2", "1", "0", "50.0%"]
+    assert '</td><td class="r">'.join(row) in html
 
 
 def test_bank_page_charts_the_metrics(client):
@@ -342,6 +345,9 @@ def test_bank_page_charts_the_metrics(client):
     # the requests may straddle a minute boundary, so only the running rate is fixed
     assert 'aria-label="Running approval rate 25.0% after' in html
     assert "approved in this minute" in html and "<polyline" in html
+    # merchant risk counts the card-testing alert: 4 attempts, 3 declined, 1 alerted
+    row = ["corner-market", "4", "3", "1", "75.0%"]
+    assert '</td><td class="r">'.join(row) in html
     # three locked taps fill the blocked bar and raise one high alert, no medium ones
     assert '<i style="width:100.0%">' in html
     assert 'class="high" style="width:100.0%"' in html and 'class="med" style="width:0.0%"' in html

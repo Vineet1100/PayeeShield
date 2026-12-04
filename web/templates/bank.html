@@ -125,6 +125,18 @@
         </tbody>
       </table>
     </div>
+    <div class="report wide">
+      <h3>Merchant risk</h3>
+      <a class="mono" href="{{ sql }}merchant_risk.sql" target="_blank" rel="noopener">merchant_risk.sql</a>
+      <table>
+        <thead><tr><th>Merchant</th><th class="r">Attempts</th><th class="r">Declined</th><th class="r">Alerted</th><th class="r">Risk</th></tr></thead>
+        <tbody>
+          {% for r in reports.merchant_risk %}
+          <tr><td class="mono">{{ r.merchant_id }}</td><td class="r">{{ r.attempts }}</td><td class="r">{{ r.declined }}</td><td class="r">{{ r.alerted }}</td><td class="r">{{ r.risk_pct }}%</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
   {% else %}
   <p class="empty">The reports appear once the ledger has a payment in it.</p>

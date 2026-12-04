@@ -112,6 +112,18 @@ class Ledger:
             (card_ref, before_id),
         ).fetchone()
 
+    def merchant_history(self, merchant_id: str, card_ref: str, before_id: int) -> sqlite3.Row:
+        """Before row ``before_id``: the merchant's attempts, how many were declined or raised
+        an alert, and how many approved payments this card made there."""
+        return self._db.execute(
+            "SELECT COUNT(*) AS attempts,"
+            " COALESCE(SUM(approved = 0 OR id IN (SELECT transaction_id FROM alerts)), 0)"
+            " AS flagged,"
+            " COALESCE(SUM(approved = 1 AND card_ref = ?), 0) AS card_payments"
+            " FROM transactions WHERE merchant_id = ? AND id < ?",
+            (card_ref, merchant_id, before_id),
+        ).fetchone()
+
     def alerts(self, limit: int) -> list[dict]:
         """Newest first, with the transaction details an analyst needs."""
         rows = self._db.execute(
