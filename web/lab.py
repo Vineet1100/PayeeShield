@@ -11,8 +11,8 @@ Streamlit app (``app.py``) and the bank API (``bank/``):
   payments for 60 s
 - a valid CVV still needs the owner to approve the purchase within 60 s
 - after every attempt the fraud monitor looks across the whole log for card testing,
-  leaked data, denied purchases, impossible travel between in-store terminals and spending
-  that doesn't fit the owner
+  leaked data, denied purchases, impossible travel between in-store terminals, risky
+  merchants and spending that doesn't fit the owner
 
 Payment attempts are kept in an in-memory SQLite ledger, the same ``bank.ledger.Ledger``
 the bank API uses, so the bank page can show the analytics SQL from ``queries/``.
@@ -28,7 +28,7 @@ from decimal import Decimal
 
 import pyotp
 
-from bank import fraud, geo
+from bank import fraud, geo, merchants
 from bank.core import Transaction
 from bank.cvv import DynamicCVV
 from bank.ledger import REPORTS, Ledger
@@ -355,6 +355,22 @@ class CardLab:
                         "Nobody could get between those terminals that fast, so one of the "
                         "two cards is probably a clone.",
                     )
+                )
+        # only the newest entry, as in the bank API: a merchant's history changes after each payment
+        last = entries[-1]
+        if last.ok:
+            history = self.db.merchant_history(last.merchant, CARD_REF, last.id)
+            title = merchants.merchant_risk(history, Decimal(str(last.amount)))
+            if title:
+                text = (
+                    "Most attempts at this merchant failed or were flagged, a sign that it's "
+                    "used to test stolen cards."
+                    if title.startswith("high-risk")
+                    else "A large first purchase at a merchant the card has never paid is a "
+                    "common pattern for stolen card details."
+                )
+                found.append(
+                    Alert(("merchant", last.id), "med", title[0].upper() + title[1:], text)
                 )
         for e in entries:
             if "expired" in e.reason:

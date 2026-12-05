@@ -199,6 +199,34 @@ def test_tap_api_takes_a_known_terminal_only(client):
     assert '<option value="harbour-books">Harbour Books, Vancouver</option>' in html
 
 
+def merchant_alerts(lab):
+    return [a for a in lab.alerts if a.key[0] == "merchant"]
+
+
+def test_large_first_purchase_at_a_new_store_raises_a_merchant_alert(lab):
+    lab.scan(True)
+    e = lab.tap(600, 12, "plateau-cafe")
+    [alert] = merchant_alerts(lab)
+    assert alert.key == ("merchant", e.id) and alert.sev == "med"
+    assert alert.title == "First purchase at a new merchant, $600.00"
+    lab.scan(True)
+    lab.tap(600, 12, "plateau-cafe")  # the card has paid here now
+    lab.tap(499.99, 12, "corner-market")  # under the limit
+    assert len(merchant_alerts(lab)) == 1
+
+
+def test_paying_where_most_attempts_failed_raises_a_merchant_alert(lab):
+    for _ in range(5):
+        assert not lab.tap(10, 12, "harbour-books").ok
+    lab.scan(True)
+    e = lab.tap(10, 12, "harbour-books")
+    [alert] = merchant_alerts(lab)
+    assert alert.key == ("merchant", e.id)
+    assert alert.title == "High-risk merchant: 5 of 5 past attempts declined or flagged"
+    rows = {r["merchant_id"]: r for r in lab.reports()["merchant_risk"]}
+    assert rows["harbour-books"]["alerted"] >= 1
+
+
 def test_three_wrong_fingers_lock_the_sensor(lab):
     assert [lab.scan(False)["result"] for _ in range(3)] == ["fail", "fail", "lockout"]
     assert lab.scan(True)["result"] == "locked"

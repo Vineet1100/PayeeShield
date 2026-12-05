@@ -24,7 +24,7 @@ The demo is a Flask app (`web/`) with a page for each mission (pay in store at a
 - an expired CVV being used, which suggests leaked card data
 - a purchase the cardholder denied
 - impossible travel: two in-store payments in different cities closer together than a 900 km/h flight allows (haversine distance between the merchants' cities, `bank/geo.py`), which points to a cloned card. The bank API checks every in-store payment, and in the live demo the pay-in-store mission lets you pick the terminal's city (Toronto, Montreal, Calgary or Vancouver) to trigger it
-- merchant risk: an approved purchase at a merchant where at least half of 5+ past attempts were declined or raised an alert (a likely card-testing front), or a first purchase of $500 or more at a merchant the card has never paid (`bank/merchants.py`, bank API only for now)
+- merchant risk: an approved purchase at a merchant where at least half of 5+ past attempts were declined or raised an alert (a likely card-testing front), or a first purchase of $500 or more at a merchant the card has never paid (`bank/merchants.py`). The bank API and the live demo both check it; in the pay-in-store mission, spend $500 at a store the card hasn't used to see it
 - amounts far outside normal spending, using a robust z-score (median/MAD with NumPy)
 - unusual combinations of amount, time of day and channel, using a scikit-learn Local Outlier Factor model trained on spending history
 

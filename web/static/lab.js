@@ -200,10 +200,11 @@
     if (!(amount > 0)) { say("Enter an amount first."); return; }
     const res = await api("/api/tap", { amount, hour: hourNow(), merchant: $("posStore").value });
     const e = res.entry;
-    const travel = res.state.alerts.find((a) => a.key[0] === "travel" && a.key[1] === e.id);
+    const raised = (rule) => res.state.alerts.find((a) => a.key[0] === rule && a.key[1] === e.id);
+    const alert = raised("travel") || raised("merchant");
     if (e.ok) {
-      lcd($("lcd"), "", `APPROVED ${fmt(e.amount)}`, travel ? "The bank raised a fraud alert." : "Fingerprint verified on the card.");
-      say(travel ? `${travel.title}. One of the two cards is probably a clone.` : "Approved. The fingerprint never left the card. The terminal only saw a working chip. Now try a terminal in another city.");
+      lcd($("lcd"), "", `APPROVED ${fmt(e.amount)}`, alert ? "The bank raised a fraud alert." : "Fingerprint verified on the card.");
+      say(alert ? `${alert.title}. ${alert.text}` : "Approved. The fingerprint never left the card. The terminal only saw a working chip. Now try a terminal in another city, or spend $500 at one you haven't used.");
     }
     else { lcd($("lcd"), "bad", "DECLINED", "Card chip locked. Fingerprint required."); say("Declined. Without the owner's fingerprint the chip won't pay, so a stolen card is useless here."); }
     setState(res.state);
