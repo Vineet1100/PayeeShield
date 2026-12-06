@@ -2,16 +2,25 @@
 {% block title %}Bank server{% endblock %}
 {% block nova %}{% if ledger %}Every payment you made is below, newest first, with the alerts the fraud monitor raised.{% else %}No payments yet. Run a mission and the bank server will log every attempt here.{% endif %}{% endblock %}
 {% block content %}
-<div class="deck">
-  <section class="panel" aria-label="Bank server">
-    <div class="panel-h"><h2>Bank server</h2><span>every attempt, live</span></div>
-    <div class="stats" style="margin-top:10px">
-      <div class="stat"><b data-stat="attempts">{{ stats.attempts }}</b><span>Attempts</span></div>
-      <div class="stat"><b data-stat="approved" class="ok">{{ stats.approved }}</b><span>Approved</span></div>
-      <div class="stat"><b data-stat="blocked" class="bad">{{ stats.blocked }}</b><span>Fraud blocked</span></div>
-      <div class="stat"><b data-stat="alerts" class="warn">{{ stats.alerts }}</b><span>Alerts</span></div>
-      <div class="stat"><b data-stat="volume" class="num">${{ '{:,.2f}'.format(stats.volume) }}</b><span>Approved volume</span></div>
-    </div>
+<section class="panel" aria-label="Bank server">
+  <div class="panel-h"><h2>Bank server</h2><span>every attempt, live</span></div>
+  <div class="stats" style="margin-top:10px">
+    <div class="stat"><b data-stat="attempts">{{ stats.attempts }}</b><span>Attempts</span></div>
+    <div class="stat"><b data-stat="approved" class="ok">{{ stats.approved }}</b><span>Approved</span></div>
+    <div class="stat"><b data-stat="blocked" class="bad">{{ stats.blocked }}</b><span>Fraud blocked</span></div>
+    <div class="stat"><b data-stat="alerts" class="warn">{{ stats.alerts }}</b><span>Alerts</span></div>
+    <div class="stat"><b data-stat="volume" class="num">${{ '{:,.2f}'.format(stats.volume) }}</b><span>Approved volume</span></div>
+  </div>
+  {# hidden until lab.js runs; without it every view stays on the page #}
+  <div class="tabs" role="tablist" aria-label="Bank server views" hidden>
+    <button role="tab" id="tab-activity" aria-controls="activity">Activity</button>
+    <button role="tab" id="tab-charts" aria-controls="charts">Charts</button>
+    <button role="tab" id="tab-reports" aria-controls="reports">SQL reports</button>
+  </div>
+</section>
+<div class="deck view" id="activity" role="tabpanel" aria-labelledby="tab-activity">
+  <section class="panel" aria-label="Payment log">
+    <div class="panel-h"><h2>Payment log</h2><span>newest first</span></div>
     <ul class="log" id="log">
       {% for e in ledger %}
       <li><time class="num" data-t="{{ e.t }}"></time><span class="ch">{{ e.channel }}</span><span><span class="pill {{ 'ok' if e.ok else 'bad' }}">{{ 'APPROVED' if e.ok else 'DECLINED' }}</span> {{ e.reason }}</span><span class="amt">${{ '{:,.2f}'.format(e.amount) }}</span></li>
@@ -32,8 +41,8 @@
   </section>
 </div>
 {% set sql = "https://github.com/Vineet1100/biometric-card-fraud-analytics/blob/main/queries/" %}
-<section class="panel analytics" aria-label="Metrics">
-  <div class="panel-h"><h2>Metrics</h2><span>charts from the same ledger, as of page load</span></div>
+<section class="panel view" id="charts" role="tabpanel" aria-labelledby="tab-charts">
+  <div class="panel-h"><h2>Charts</h2><span>as of page load</span></div>
   {% if ledger %}
   <div class="reports">
     <div class="report">
@@ -83,10 +92,10 @@
   <p class="empty">The charts appear once the ledger has a payment in it.</p>
   {% endif %}
 </section>
-<section class="panel analytics" aria-label="Ledger analytics">
-  <div class="panel-h"><h2>Ledger analytics</h2><span>SQL on your SQLite ledger, as of page load</span></div>
+<section class="panel view" id="reports" role="tabpanel" aria-labelledby="tab-reports">
+  <div class="panel-h"><h2>SQL reports</h2><span>as of page load</span></div>
   {% if ledger %}
-  <div class="reports">
+  <div class="reports pair">
     <div class="report">
       <h3>Approval rate by channel</h3>
       <a class="mono" href="{{ sql }}approval_rate_by_channel.sql" target="_blank" rel="noopener">approval_rate_by_channel.sql</a>
@@ -95,20 +104,6 @@
         <tbody>
           {% for r in reports.approval_rate_by_channel %}
           <tr><td>{{ r.channel | replace('_', '-') | title }}</td><td class="r">{{ r.attempts }}</td><td class="r">{{ r.approved }}</td><td class="r">{{ r.approval_rate_pct }}%</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <div class="report">
-      <h3>Blocked attempts by reason</h3>
-      <a class="mono" href="{{ sql }}blocked_by_reason.sql" target="_blank" rel="noopener">blocked_by_reason.sql</a>
-      <table>
-        <thead><tr><th>Reason</th><th>Channel</th><th class="r">Attempts</th></tr></thead>
-        <tbody>
-          {% for r in reports.blocked_by_reason %}
-          <tr><td>{{ r.reason }}</td><td class="nw">{{ r.channel | replace('_', '-') | title }}</td><td class="r">{{ r.attempts }}</td></tr>
-          {% else %}
-          <tr><td colspan="3">Nothing blocked yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>

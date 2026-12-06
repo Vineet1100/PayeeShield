@@ -381,6 +381,16 @@ def test_bank_page_charts_the_metrics(client):
     assert 'class="high" style="width:100.0%"' in html and 'class="med" style="width:0.0%"' in html
 
 
+def test_bank_page_splits_into_three_views(client):
+    client.post("/api/attack/testing", json={"hour": 12})
+    html = client.get("/bank").get_data(as_text=True)
+    for view in ["activity", "charts", "reports"]:
+        assert f'id="{view}" role="tabpanel" aria-labelledby="tab-{view}"' in html
+        assert f'aria-controls="{view}"' in html
+    # blocked attempts by reason is shown once, as a chart
+    assert html.count("blocked_by_reason.sql</a>") == 1
+
+
 def test_bank_page_has_no_charts_before_the_first_payment(client):
     html = client.get("/bank").get_data(as_text=True)
     assert "The charts appear once the ledger has a payment in it." in html
