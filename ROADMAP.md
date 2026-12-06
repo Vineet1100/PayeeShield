@@ -14,7 +14,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
-- 2026-12-06: The live demo's bank page now shows the headline numbers on top and the activity, charts and SQL reports in separate tabs, with the repeated blocked-attempts table removed.
+- 2026-12-06: The live demo's bank server is now three simpler pages (activity, charts and SQL reports) under the same headline numbers, with the repeated blocked-attempts table removed.
 - 2026-12-05: The live demo's fraud monitor now raises the bank API's high-risk and new-merchant alerts, and the pay-in-store mission shows one when you spend $500 at a store the card hasn't used.
 - 2026-12-04: The bank API now flags purchases at merchants with a bad decline and alert history and large first purchases at new merchants, and a new `merchant_risk.sql` report ranks merchants on the bank page, the API and the MCP server.
 - 2026-12-03: The live demo's pay-in-store mission now lets visitors pick a terminal in Toronto, Montreal, Calgary or Vancouver, and paying in two far-apart cities minutes apart raises the impossible-travel alert.

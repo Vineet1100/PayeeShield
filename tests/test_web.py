@@ -35,6 +35,8 @@ def lab():
         "/mission/attack",
         "/mission/fraud-ai",
         "/bank",
+        "/bank/charts",
+        "/bank/reports",
         "/how",
     ],
 )
@@ -356,9 +358,10 @@ def test_bank_page_shows_the_sql_reports(client):
     client.post("/api/tap", json={"amount": 42.5, "hour": 9})
     client.post("/api/scan", json={"finger": "owner"})
     client.post("/api/tap", json={"amount": 10, "hour": 9})
-    html = client.get("/bank").get_data(as_text=True)
+    html = client.get("/bank/reports").get_data(as_text=True)
     assert "approval_rate_by_channel.sql" in html and "50.0%" in html
-    assert "Chip locked: fingerprint required" in html and "$10.00" in html
+    log = client.get("/bank").get_data(as_text=True)
+    assert "Chip locked: fingerprint required" in log and "$10.00" in log
     # merchant, attempts, declined, alerted, risk: one of the two taps was declined
     row = ["corner-market", "2", "1", "0", "50.0%"]
     assert '</td><td class="r">'.join(row) in html
@@ -368,30 +371,33 @@ def test_bank_page_charts_the_metrics(client):
     client.post("/api/attack/testing", json={"hour": 12})
     client.post("/api/scan", json={"finger": "owner"})
     client.post("/api/tap", json={"amount": 10, "hour": 12})
-    html = client.get("/bank").get_data(as_text=True)
+    html = client.get("/bank/charts").get_data(as_text=True)
     assert "approval_rate_by_minute.sql" in html
     # the requests may straddle a minute boundary, so only the running rate is fixed
     assert 'aria-label="Running approval rate 25.0% after' in html
     assert "approved in this minute" in html and "<polyline" in html
     # merchant risk counts the card-testing alert: 4 attempts, 3 declined, 1 alerted
     row = ["corner-market", "4", "3", "1", "75.0%"]
-    assert '</td><td class="r">'.join(row) in html
+    assert '</td><td class="r">'.join(row) in client.get("/bank/reports").get_data(as_text=True)
     # three locked taps fill the blocked bar and raise one high alert, no medium ones
     assert '<i style="width:100.0%">' in html
     assert 'class="high" style="width:100.0%"' in html and 'class="med" style="width:0.0%"' in html
 
 
-def test_bank_page_splits_into_three_views(client):
+def test_bank_server_is_split_over_three_pages(client):
     client.post("/api/attack/testing", json={"hour": 12})
-    html = client.get("/bank").get_data(as_text=True)
-    for view in ["activity", "charts", "reports"]:
-        assert f'id="{view}" role="tabpanel" aria-labelledby="tab-{view}"' in html
-        assert f'aria-controls="{view}"' in html
-    # blocked attempts by reason is shown once, as a chart
-    assert html.count("blocked_by_reason.sql</a>") == 1
+    pages = {
+        p: client.get(p).get_data(as_text=True) for p in ["/bank", "/bank/charts", "/bank/reports"]
+    }
+    assert all('href="/bank/charts"' in html for html in pages.values())
+    assert 'id="log"' in pages["/bank"] and "<svg" not in pages["/bank"]
+    assert "<svg" in pages["/bank/charts"] and 'id="log"' not in pages["/bank/charts"]
+    assert "merchant_risk.sql" in pages["/bank/reports"] and "<svg" not in pages["/bank/reports"]
+    assert '<a href="/bank/charts" aria-current="page">' in pages["/bank/charts"]
+    assert client.get("/bank/other").status_code == 404
 
 
 def test_bank_page_has_no_charts_before_the_first_payment(client):
-    html = client.get("/bank").get_data(as_text=True)
+    html = client.get("/bank/charts").get_data(as_text=True)
     assert "The charts appear once the ledger has a payment in it." in html
     assert "<svg" not in html

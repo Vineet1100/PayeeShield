@@ -36,6 +36,8 @@ from .content import BRIEF, FLOW, MISSIONS
 from .lab import CARD_PAN, MERCHANTS, STORES, SessionStore
 
 ROUTE_TO_MISSION = {m["route"]: n for n, m in MISSIONS.items()}
+# the bank server is split over three pages so no single page shows everything
+BANK_VIEWS = {"activity": "Activity", "charts": "Charts", "reports": "SQL reports"}
 
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -191,11 +193,16 @@ def create_app(config: dict | None = None) -> Flask:
     def mission_short():
         return redirect(url_for("mission", route=request.path.strip("/")))
 
-    @app.get("/bank")
-    def bank_page():
+    @app.get("/bank", defaults={"view": "activity"})
+    @app.get("/bank/<view>")
+    def bank_page(view: str):
+        if view not in BANK_VIEWS:
+            abort(404)
         with g.lab.lock:
             ledger, reports = list(reversed(g.lab.ledger)), g.lab.reports()
-        return page("bank.html", "bank", ledger=ledger, reports=reports)
+        return page(
+            "bank.html", "bank", ledger=ledger, reports=reports, view=view, views=BANK_VIEWS
+        )
 
     @app.get("/how")
     def how():

@@ -411,30 +411,6 @@
     el.textContent = new Date(el.dataset.t * 1000).toLocaleTimeString("en-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   });
 
-  // ---------------------------------------------------------------- bank page: one view at a time
-  // the view is kept in the URL hash, so a reload (the charts are as of page load) stays on it
-  const tabs = document.querySelector(".tabs");
-  if (tabs) {
-    const list = [...tabs.querySelectorAll("[role=tab]")];
-    const show = (tab) => {
-      for (const t of list) {
-        const on = t === tab;
-        t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1;
-        $(t.getAttribute("aria-controls")).hidden = !on;
-      }
-      history.replaceState(null, "", "#" + tab.getAttribute("aria-controls"));
-    };
-    for (const t of list) t.onclick = () => show(t);
-    tabs.onkeydown = (ev) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
-      if (!step) return;
-      const next = list[(list.indexOf(document.activeElement) + step + list.length) % list.length];
-      show(next); next.focus();
-    };
-    show(list.find((t) => "#" + t.getAttribute("aria-controls") === location.hash) || list[0]);
-    tabs.hidden = false;
-  }
-
   // ---------------------------------------------------------------- start
   refresh();
   setInterval(tick, 250);

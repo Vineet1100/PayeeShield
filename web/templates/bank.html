@@ -1,6 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Bank server{% endblock %}
-{% block nova %}{% if ledger %}Every payment you made is below, newest first, with the alerts the fraud monitor raised.{% else %}No payments yet. Run a mission and the bank server will log every attempt here.{% endif %}{% endblock %}
+{% block title %}Bank server: {{ views[view] }}{% endblock %}
+{% block nova %}{% if not ledger %}No payments yet. Run a mission and the bank server will log every attempt here.
+{%- elif view == 'charts' %}Charts of your payments and the alerts they raised.
+{%- elif view == 'reports' %}The analytics SQL from queries/, run on your own ledger.
+{%- else %}Every payment you made is below, newest first, with the alerts the fraud monitor raised.{% endif %}{% endblock %}
 {% block content %}
 <section class="panel" aria-label="Bank server">
   <div class="panel-h"><h2>Bank server</h2><span>every attempt, live</span></div>
@@ -11,14 +14,14 @@
     <div class="stat"><b data-stat="alerts" class="warn">{{ stats.alerts }}</b><span>Alerts</span></div>
     <div class="stat"><b data-stat="volume" class="num">${{ '{:,.2f}'.format(stats.volume) }}</b><span>Approved volume</span></div>
   </div>
-  {# hidden until lab.js runs; without it every view stays on the page #}
-  <div class="tabs" role="tablist" aria-label="Bank server views" hidden>
-    <button role="tab" id="tab-activity" aria-controls="activity">Activity</button>
-    <button role="tab" id="tab-charts" aria-controls="charts">Charts</button>
-    <button role="tab" id="tab-reports" aria-controls="reports">SQL reports</button>
-  </div>
+  <nav class="subnav" aria-label="Bank server pages">
+    {% for v, label in views.items() %}
+    <a href="{{ url_for('bank_page', view=v) }}" {% if v == view %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
 </section>
-<div class="deck view" id="activity" role="tabpanel" aria-labelledby="tab-activity">
+{% if view == 'activity' %}
+<div class="deck view">
   <section class="panel" aria-label="Payment log">
     <div class="panel-h"><h2>Payment log</h2><span>newest first</span></div>
     <ul class="log" id="log">
@@ -40,8 +43,10 @@
     </ul>
   </section>
 </div>
+{% else %}
 {% set sql = "https://github.com/Vineet1100/biometric-card-fraud-analytics/blob/main/queries/" %}
-<section class="panel view" id="charts" role="tabpanel" aria-labelledby="tab-charts">
+{% if view == 'charts' %}
+<section class="panel view" aria-label="Charts">
   <div class="panel-h"><h2>Charts</h2><span>as of page load</span></div>
   {% if ledger %}
   <div class="reports">
@@ -92,7 +97,8 @@
   <p class="empty">The charts appear once the ledger has a payment in it.</p>
   {% endif %}
 </section>
-<section class="panel view" id="reports" role="tabpanel" aria-labelledby="tab-reports">
+{% else %}
+<section class="panel view" aria-label="SQL reports">
   <div class="panel-h"><h2>SQL reports</h2><span>as of page load</span></div>
   {% if ledger %}
   <div class="reports pair">
@@ -137,4 +143,6 @@
   <p class="empty">The reports appear once the ledger has a payment in it.</p>
   {% endif %}
 </section>
+{% endif %}
+{% endif %}
 {% endblock %}
