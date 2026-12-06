@@ -4,7 +4,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Up next
 
-- [ ] **Signed webhooks for merchants.** Send payment results to merchants as webhooks signed with HMAC and a timestamp, with replay protection on the receiving side.
+- [ ] **Webhook retries.** Retry failed merchant webhooks with exponential backoff, keep the ones that still fail in a dead-letter list the bank can report on, and show webhook delivery in the live demo.
 - [ ] **Key rotation.** Support several active keys per client with key ids, so keys can be rotated without downtime.
 - [ ] **Data quality checks.** Validate the ledger (no negative amounts, no duplicate ids, timestamps in order) before analytics runs, and report anything that fails.
 - [ ] **Type checking and coverage in CI.** Run mypy and fail the build if test coverage drops below the current level.
@@ -14,6 +14,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
+- 2026-12-06: The bank API now sends each final payment result to the merchant as a webhook signed with HMAC-SHA256 and a timestamp, and merchants get a receiver that rejects forged, stale and replayed events.
 - 2026-12-06: Added a 33-second demo video to the README, recorded from the live demo.
 - 2026-12-06: The live demo's bank server is now three simpler pages (activity, charts and SQL reports) under the same headline numbers, with the repeated blocked-attempts table removed.
 - 2026-12-05: The live demo's fraud monitor now raises the bank API's high-risk and new-merchant alerts, and the pay-in-store mission shows one when you spend $500 at a store the card hasn't used.

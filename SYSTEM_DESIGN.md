@@ -49,6 +49,7 @@ flowchart LR
 | Cardholder's device | `approval_signature()` | Device key. Signs "approve" or "deny" after a Touch ID check. |
 | Bank API | `bank/api.py`, `bank/core.py` | Every decision. The only component that holds all keys. |
 | Fraud monitor | `bank/fraud.py`, `Bank._monitor()` | Reads the ledger and writes alerts to it. Each model alert names the feature (amount, hour or channel) that raised its score most. `bank/geo.py` flags impossible travel between in-store merchants, and `bank/merchants.py` flags purchases at high-risk merchants and large first purchases at new ones. |
+| Merchant webhooks | `bank/webhooks.py` | A per-merchant webhook secret. Sends the final payment result (generic response code only) to the merchant's HTTPS endpoint, and gives merchants the `Receiver` that checks it. |
 | Ledger | `bank/ledger.py`, `queries/` | Transactions and alerts, with tokenized card numbers only. Amounts in integer cents. |
 | MCP server | `mcp_server/server.py` | Read-only fraud credentials. Cannot move money. |
 | Live demo | `web/` | One in-memory SQLite ledger per visitor (same `Ledger` class and `queries/` reports, charted on the bank page; its fraud alerts are stored there too, so the merchant risk report counts them), capped at 300 attempts and dropped after 2 idle hours. Stores a demo token, never the card number. The in-store mission picks one of the `bank/geo.py` terminals, so visitors can trigger the impossible-travel alert, and the same `bank/merchants.py` rule raises merchant risk alerts. |
@@ -117,6 +118,7 @@ Using STRIDE. Every row has a test in `tests/`.
 | **Spoofing** with a cloned card | Copied card used in Vancouver minutes after the real one paid in Toronto | Impossible-travel alert when the distance between two in-store merchants needs more than 900 km/h | `test_impossible_travel_raises_an_alert`, `test_too_fast_between_cities_is_flagged`, `test_paying_in_two_far_cities_flags_impossible_travel` |
 | **Spoofing** with stolen card details | Card tested at a merchant with many failed attempts, or a large first purchase at a merchant the card has never used | Merchant risk alert when at least half of a merchant's 5+ past attempts were declined or alerted, or a first purchase there is $500 or more; `merchant_risk.sql` ranks merchants the same way | `test_purchase_at_a_high_risk_merchant_raises_an_alert`, `test_large_first_purchase_at_a_merchant_raises_an_alert`, `test_merchant_risk_ranks_by_declines_and_alerts`, `test_paying_where_most_attempts_failed_raises_a_merchant_alert` |
 | **Spoofing** the approval | Someone else presses "approve" | Approval signed by the device key after Touch ID | `test_approval_from_another_device_is_declined` |
+| **Spoofing** the bank to a merchant | Attacker posts a fake "approved" result, or replays a real one, to a merchant's webhook endpoint so it ships goods | HMAC-SHA256 over the timestamp and body with a per-merchant webhook secret; the receiver rejects bad signatures, results older than 5 minutes and event ids it has seen; webhook URLs must use HTTPS; events carry no card data or decline reason | `test_forged_or_stale_webhooks_are_rejected`, `test_replayed_webhook_is_rejected`, `test_in_store_result_is_sent_as_a_signed_webhook`, `test_unsafe_webhook_settings_stop_startup` |
 | **Tampering** | Terminal or proxy changes the amount | Body hash in the signature; amount inside the cryptogram | `test_tampered_body_is_rejected`, `test_terminal_cannot_change_the_amount` |
 | **Replay** | Resending a captured request, cryptogram, CVV or approval | Nonces, timestamps, card counter, one-time CVV and approval ids | `test_replayed_request_is_rejected`, `test_replayed_cryptogram_is_declined`, `test_cvv_works_only_once`, `test_approval_works_only_once` |
 | **Repudiation** | "I never made that payment" | Append-only audit log of every decision and failed login | `test_audit_log_has_no_card_data` |
@@ -132,6 +134,7 @@ Using STRIDE. Every row has a test in `tests/`.
 | Key | Held by | Purpose |
 |---|---|---|
 | Client secrets (one per client) | Each client and the bank | Request signatures |
+| Webhook secrets (one per merchant) | Each merchant and the bank | Signing payment results sent to merchants |
 | Card key | Card's secure element and the bank | In-store cryptograms |
 | TOTP secret | Card and the bank | Dynamic CVV |
 | Device key | Cardholder's device and the bank | Purchase approvals |

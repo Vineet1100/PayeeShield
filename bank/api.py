@@ -12,11 +12,12 @@ import time
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+import httpx
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import fraud
+from . import fraud, webhooks
 from .config import Client, Settings, load_settings
 from .core import APPROVED, PENDING, Bank
 from .ledger import REPORTS
@@ -97,6 +98,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if dev else None,
     )
     app.state.bank = bank
+    app.state.webhook_http = httpx.Client(timeout=5.0, follow_redirects=False)
+    waiting: dict[str, Client] = {}  # approval id -> merchant to tell the result
 
     def log(client: str, endpoint: str, **fields) -> None:
         # card numbers are tokenized; CVVs, cryptograms and signatures are never logged
@@ -113,6 +116,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             code=code,
             reason=tx.reason,
         )
+
+    def send_webhook(client: Client, code: str, tx, approval_id: str | None = None) -> None:
+        event = webhooks.payment_event(code, tx, approval_id)
+        url, secret = client.webhook_url, client.webhook_secret
+        delivered = webhooks.deliver(app.state.webhook_http, url, secret, event)
+        log(client.id, "webhook", event=event["id"], delivered=delivered)
+
+    def notify(tasks: BackgroundTasks, client: Client, code: str, tx, approval_id=None) -> None:
+        # sent after the response, so a slow merchant endpoint never holds up a payment
+        if client.webhook_url:
+            tasks.add_task(send_webhook, client, code, tx, approval_id)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -180,17 +194,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @app.post("/v1/authorize/in-store")
-    async def in_store(request: Request):
+    async def in_store(request: Request, tasks: BackgroundTasks):
         client, body = await authenticate(request, "authorize:in_store")
         req = parse(InStoreRequest, body)
         code, tx = bank.authorize_in_store(
             req.pan, req.amount, req.merchant_id, req.atc, req.cryptogram
         )
         log_tx(client, "in-store", code, tx)
+        notify(tasks, client, code, tx)
         return _result(code)
 
     @app.post("/v1/authorize/online")
-    async def online(request: Request):
+    async def online(request: Request, tasks: BackgroundTasks):
         client, body = await authenticate(request, "authorize:online")
         req = parse(OnlineRequest, body)
         code, approval, tx = bank.authorize_online(req.pan, req.cvv, req.amount, req.merchant_id)
@@ -204,12 +219,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 code=code,
                 approval_id=approval.id,
             )
+            if client.webhook_url:
+                waiting[approval.id] = client
             return {
                 "response_code": PENDING,
                 "message": "waiting for cardholder approval",
                 "approval_id": approval.id,
             }
         log_tx(client, "online", code, tx)
+        notify(tasks, client, code, tx)
         return _result(code)
 
     @app.get("/v1/approvals")
@@ -229,7 +247,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.post("/v1/approvals/{approval_id}")
-    async def decide(approval_id: str, request: Request):
+    async def decide(approval_id: str, request: Request, tasks: BackgroundTasks):
         client, body = await authenticate(request, "approvals:decide")
         req = parse(DecisionRequest, body)
         result = bank.decide(approval_id, req.decision, req.signature)
@@ -237,6 +255,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "not found")
         code, tx = result
         log_tx(client, "approval", code, tx)
+        merchant = waiting.pop(approval_id, None)
+        if merchant:
+            notify(tasks, merchant, code, tx, approval_id)
         return _result(code)
 
     @app.post("/v1/fraud/score")

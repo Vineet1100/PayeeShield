@@ -8,6 +8,9 @@ Generate a fresh set with:  python -m bank.keys > .env
 import json
 import os
 from dataclasses import dataclass
+from urllib.parse import urlparse
+
+from .client import LOCAL_HOSTS
 
 MIN_KEY_BYTES = 32
 
@@ -30,6 +33,8 @@ class Client:
     id: str
     secret: bytes
     scopes: frozenset[str]
+    webhook_url: str = ""  # where payment results go; empty means no webhooks
+    webhook_secret: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -59,6 +64,15 @@ def _secret(name: str) -> bytes:
     return value.encode()
 
 
+def _check_webhook(client_id: str, url: str, secret: bytes) -> None:
+    if len(secret) < MIN_KEY_BYTES:
+        raise ConfigError(f"client {client_id!r} needs a webhook_secret of {MIN_KEY_BYTES}+ bytes")
+    parsed = urlparse(url)
+    # payment results only travel over TLS, unless the merchant is on this machine
+    if parsed.scheme != "https" and parsed.hostname not in LOCAL_HOSTS:
+        raise ConfigError(f"client {client_id!r} webhook_url must use https")
+
+
 def _clients(raw: str) -> dict[str, Client]:
     try:
         data = json.loads(raw)
@@ -73,7 +87,11 @@ def _clients(raw: str) -> dict[str, Client]:
         unknown = scopes - SCOPES
         if unknown:
             raise ConfigError(f"client {client_id!r} has unknown scopes {sorted(unknown)}")
-        clients[client_id] = Client(client_id, secret, scopes)
+        webhook_url = str(entry.get("webhook_url", ""))
+        webhook_secret = str(entry.get("webhook_secret", "")).encode()
+        if webhook_url:
+            _check_webhook(client_id, webhook_url, webhook_secret)
+        clients[client_id] = Client(client_id, secret, scopes, webhook_url, webhook_secret)
     if not clients:
         raise ConfigError("BANK_CLIENTS has no clients")
     return clients

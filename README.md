@@ -132,6 +132,8 @@ The same reports are served as JSON from `GET /v1/reports/{name}` (for example `
 
 `POST /v1/fraud/score` returns the verdict, the reason, the robust z-score and `drivers`: how much the amount, hour and channel each raised the pattern score, largest first. Fraud alerts from the pattern model name the main factor in their title.
 
+**Signed webhooks.** When a payment is final, the bank posts the result to the merchant that started it, if that merchant has a `webhook_url` in `BANK_CLIENTS` (HTTPS only). The event carries only the merchant, channel, amount and generic response code, never the card or the decline reason. It is sent after the response, so a slow merchant endpoint can't hold up a payment. The `X-Webhook-Signature: t=<timestamp>,v1=<hex>` header is an HMAC-SHA256 of the timestamp and the exact body, made with a per-merchant `webhook_secret` that is separate from the merchant's API key. On the merchant's side, `bank.webhooks.Receiver` checks the signature, refuses anything older than 5 minutes and refuses an event id it has already seen. Every delivery, and whether it succeeded, goes to the audit log.
+
 **MCP server.** Gives an AI agent four read-only tools: `score_transaction`, `list_fraud_alerts`, `get_payment_stats` and `get_ledger_report` (the reports above). It can't move money or see card numbers, and its credentials can't reach the payment endpoints even if the server is compromised. Add it to an MCP client (for example Claude Desktop) like this:
 
 ```json
@@ -199,6 +201,7 @@ app.py, style.css        Streamlit app (card, merchants, bank in one process)
 web/                     Flask demo: pages, JSON API and per-visitor card and bank
 render.yaml              Render hosting setup
 bank/                    bank API: signing, authorization, fraud monitor, SQLite ledger, audit log,
+                         signed merchant webhooks,
                          detector evaluation (python -m bank.evaluation),
                          threshold A/B test (python -m bank.ab_test)
 queries/                 analytics SQL over the ledger
