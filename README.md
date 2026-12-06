@@ -8,7 +8,9 @@ I wanted to see how a few ideas from card security fit together in one place: bi
 
 **Live demo: https://biometric-card-lab.onrender.com**
 
-**Demo video (33 s):** [docs/demo.mp4](docs/demo.mp4), a walkthrough of paying in store and online, a cloned card, a replay attack, the fraud model and the bank server.
+[![Demo: paying in store and online, a cloned card, a replay attack, the fraud model and the bank server](docs/demo.gif)](docs/demo.mp4)
+
+*33-second walkthrough of the live demo. Click it for the full-quality video with sound.*
 
 It runs on the free plan, so if nobody has visited for 15 minutes the first load takes about a minute while the server wakes up.
 
