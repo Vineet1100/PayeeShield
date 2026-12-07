@@ -222,3 +222,7 @@ class Bank:
     def report(self, name: str) -> list[dict]:
         with self._lock:
             return self.ledger.report(name)
+
+    def dead_letter(self, client_id: str, event: dict, attempts: int, error: str) -> None:
+        with self._lock:
+            self.ledger.add_dead_letter(client_id, event, attempts, error)

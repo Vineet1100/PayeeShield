@@ -4,8 +4,10 @@ Every query is parameterized, so values never become part of the SQL text.
 Amounts are stored as integer cents so totals stay exact.
 """
 
+import json
 import os
 import sqlite3
+import time
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -32,6 +34,17 @@ CREATE TABLE IF NOT EXISTS alerts (
     transaction_id INTEGER NOT NULL REFERENCES transactions (id),
     severity TEXT NOT NULL,
     title TEXT NOT NULL
+);
+-- merchant webhooks that still failed after every retry, kept so they can be resent
+CREATE TABLE IF NOT EXISTS webhook_dead_letters (
+    id INTEGER PRIMARY KEY,
+    failed_at REAL NOT NULL,
+    client_id TEXT NOT NULL,
+    event_id TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL,
+    attempts INTEGER NOT NULL CHECK (attempts > 0),
+    error TEXT NOT NULL,
+    event TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS transactions_blocked ON transactions (channel, at)
     WHERE security_block = 1;
@@ -78,6 +91,23 @@ class Ledger:
             self._db.execute(
                 "INSERT INTO alerts (transaction_id, severity, title) VALUES (?, ?, ?)",
                 (transaction_id, severity, title),
+            )
+
+    def add_dead_letter(self, client_id: str, event: dict, attempts: int, error: str) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO webhook_dead_letters"
+                " (failed_at, client_id, event_id, type, attempts, error, event)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    time.time(),
+                    client_id,
+                    event["id"],
+                    event["type"],
+                    attempts,
+                    error,
+                    json.dumps(event),
+                ),
             )
 
     def transactions(self) -> list[sqlite3.Row]:

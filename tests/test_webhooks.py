@@ -48,7 +48,15 @@ def test_replayed_webhook_is_rejected():
 
 
 @pytest.fixture
-def merchant_inbox(app, settings):
+def waits(monkeypatch):
+    """Records the retry backoff instead of sleeping through it."""
+    slept = []
+    monkeypatch.setattr("bank.webhooks.time.sleep", slept.append)
+    return slept
+
+
+@pytest.fixture
+def merchant_inbox(app, settings, waits):
     """Gives both merchants a webhook endpoint and collects what the bank sends them."""
     inbox = []
     for cid in ("merchant-pos", "merchant-web"):
@@ -100,15 +108,46 @@ def test_online_result_goes_to_the_checkout_after_approval(clients, settings, cv
     assert event["data"]["approval_id"] == approval_id
 
 
-def test_failed_delivery_does_not_affect_the_payment(app, clients, settings, merchant_inbox):
+def test_failed_delivery_is_retried_with_backoff(app, clients, settings, merchant_inbox, waits):
+    def flaky(request):
+        merchant_inbox.append(request)
+        return httpx.Response(503 if len(merchant_inbox) < 3 else 200)
+
+    app.state.webhook_http = httpx.Client(transport=httpx.MockTransport(flaky))
+    assert tap(clients, settings) == "00"
+    assert waits == [1, 2]
+    # every attempt is the same event, so a merchant that got an earlier one drops the repeat
+    receiver = Receiver(settings.clients["merchant-pos"].webhook_secret)
+    first, *repeats = merchant_inbox
+    receiver.verify(first.headers[SIGNATURE_HEADER], first.content)
+    for request in repeats:
+        with pytest.raises(WebhookError, match="replayed"):
+            receiver.verify(request.headers[SIGNATURE_HEADER], request.content)
+    report = clients["fraud-agent"].request("GET", "/v1/reports/webhook_dead_letters")
+    assert report["rows"] == []
+
+
+def test_undeliverable_webhook_goes_to_the_dead_letter_report(
+    app, clients, settings, merchant_inbox, waits
+):
     def down(request):
         raise httpx.ConnectError("merchant offline")
 
     app.state.webhook_http = httpx.Client(transport=httpx.MockTransport(down))
-    assert tap(clients, settings) == "00"
+    assert tap(clients, settings) == "00"  # the payment stands either way
+    assert waits == [1, 2, 4]
     with open(settings.audit_log_path) as f:
         records = [json.loads(line) for line in f]
-    assert {"endpoint": "webhook", "delivered": False}.items() <= records[-1].items()
+    logged = records[-1]
+    assert (logged["endpoint"], logged["delivered"], logged["attempts"]) == ("webhook", False, 4)
+    [row] = clients["fraud-agent"].request("GET", "/v1/reports/webhook_dead_letters")["rows"]
+    assert row["event_id"] == logged["event"]
+    assert (row["merchant"], row["type"], row["attempts"], row["error"]) == (
+        "merchant-pos",
+        "payment.approved",
+        4,
+        "ConnectError",
+    )
 
 
 @pytest.mark.parametrize(

@@ -4,6 +4,9 @@ The signature covers a timestamp and the exact body, so a captured webhook can't
 changed, and the receiver refuses old timestamps and event ids it has already seen,
 so it can't be replayed either. Each merchant has its own webhook secret, separate
 from the key it signs API requests with.
+
+A failed delivery is retried with exponential backoff. Every attempt carries the same
+event id, so a merchant that did get an earlier attempt drops the repeat.
 """
 
 import hashlib
@@ -18,6 +21,7 @@ from .security import NonceCache, signatures_match
 
 SIGNATURE_HEADER = "X-Webhook-Signature"
 TOLERANCE_SECONDS = 300
+RETRY_DELAYS = (1, 2, 4)  # seconds before each retry
 
 
 class WebhookError(ValueError):
@@ -50,7 +54,8 @@ def payment_event(code: str, tx, approval_id: str | None = None) -> dict:
     }
 
 
-def deliver(http: httpx.Client, url: str, secret: bytes, event: dict) -> bool:
+def deliver(http: httpx.Client, url: str, secret: bytes, event: dict) -> str | None:
+    """Posts the event once. Returns why it failed, or None if the merchant accepted it."""
     body = json.dumps(event, separators=(",", ":")).encode()
     headers = {
         "Content-Type": "application/json",
@@ -58,9 +63,25 @@ def deliver(http: httpx.Client, url: str, secret: bytes, event: dict) -> bool:
     }
     try:
         response = http.post(url, content=body, headers=headers)
-    except httpx.HTTPError:
-        return False
-    return response.is_success
+    except httpx.HTTPError as exc:
+        return type(exc).__name__
+    return None if response.is_success else f"HTTP {response.status_code}"
+
+
+def send(http: httpx.Client, url: str, secret: bytes, event: dict) -> tuple[int, str | None]:
+    """Delivers the event, retrying after each delay in RETRY_DELAYS.
+
+    Returns the number of attempts and the last error, or None once delivered.
+    """
+    error = deliver(http, url, secret, event)
+    attempts = 1
+    for delay in RETRY_DELAYS:
+        if error is None:
+            break
+        time.sleep(delay)
+        error = deliver(http, url, secret, event)
+        attempts += 1
+    return attempts, error
 
 
 class Receiver:

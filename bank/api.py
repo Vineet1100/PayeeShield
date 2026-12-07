@@ -120,8 +120,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def send_webhook(client: Client, code: str, tx, approval_id: str | None = None) -> None:
         event = webhooks.payment_event(code, tx, approval_id)
         url, secret = client.webhook_url, client.webhook_secret
-        delivered = webhooks.deliver(app.state.webhook_http, url, secret, event)
-        log(client.id, "webhook", event=event["id"], delivered=delivered)
+        attempts, error = webhooks.send(app.state.webhook_http, url, secret, event)
+        log(client.id, "webhook", event=event["id"], delivered=error is None, attempts=attempts)
+        if error:
+            bank.dead_letter(client.id, event, attempts, error)
 
     def notify(tasks: BackgroundTasks, client: Client, code: str, tx, approval_id=None) -> None:
         # sent after the response, so a slow merchant endpoint never holds up a payment
