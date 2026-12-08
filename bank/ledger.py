@@ -115,7 +115,7 @@ class Ledger:
         return self._db.execute("SELECT * FROM transactions ORDER BY id").fetchall()
 
     def keep_latest(self, count: int) -> None:
-        """Drop all but the newest ``count`` transactions, and their alerts."""
+        """Keep only the newest ``count`` transactions (with their alerts) and dead letters."""
         with self._db:
             self._db.execute(
                 "DELETE FROM alerts WHERE transaction_id NOT IN"
@@ -125,6 +125,11 @@ class Ledger:
             self._db.execute(
                 "DELETE FROM transactions WHERE id NOT IN"
                 " (SELECT id FROM transactions ORDER BY id DESC LIMIT ?)",
+                (count,),
+            )
+            self._db.execute(
+                "DELETE FROM webhook_dead_letters WHERE id NOT IN"
+                " (SELECT id FROM webhook_dead_letters ORDER BY id DESC LIMIT ?)",
                 (count,),
             )
 

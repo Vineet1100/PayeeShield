@@ -68,17 +68,20 @@ def deliver(http: httpx.Client, url: str, secret: bytes, event: dict) -> str | N
     return None if response.is_success else f"HTTP {response.status_code}"
 
 
-def send(http: httpx.Client, url: str, secret: bytes, event: dict) -> tuple[int, str | None]:
+def send(
+    http: httpx.Client, url: str, secret: bytes, event: dict, sleep=None
+) -> tuple[int, str | None]:
     """Delivers the event, retrying after each delay in RETRY_DELAYS.
 
-    Returns the number of attempts and the last error, or None once delivered.
+    Returns the number of attempts and the last error, or None once delivered. The live
+    demo passes a ``sleep`` that doesn't block, so a page request never waits on backoff.
     """
     error = deliver(http, url, secret, event)
     attempts = 1
     for delay in RETRY_DELAYS:
         if error is None:
             break
-        time.sleep(delay)
+        (sleep or time.sleep)(delay)
         error = deliver(http, url, secret, event)
         attempts += 1
     return attempts, error

@@ -1,6 +1,7 @@
 # Flask version of the card lab (python -m web locally, gunicorn on Render)
 flask>=3.0
 gunicorn>=23.0
+httpx>=0.27  # signed merchant webhooks
 pyotp>=2.9
 numpy>=1.26
 scikit-learn>=1.3

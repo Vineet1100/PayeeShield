@@ -229,6 +229,34 @@ def test_paying_where_most_attempts_failed_raises_a_merchant_alert(lab):
     assert rows["harbour-books"]["alerted"] >= 1
 
 
+def test_every_result_is_sent_to_the_merchant_as_a_webhook(lab):
+    assert lab.tap(5, 12).webhook == "delivered"  # declined: the chip was locked
+    lab.scan(True)
+    # the busy endpoint turns the first attempt away, every time
+    assert lab.tap(5, 12, "plateau-cafe").webhook == "delivered on attempt 2"
+    assert lab.tap(5, 12, "plateau-cafe").webhook == "delivered on attempt 2"
+    assert lab.reports()["webhook_dead_letters"] == []
+
+
+def test_webhooks_to_an_offline_merchant_are_dead_lettered(lab):
+    lab.scan(True)
+    e = lab.tap(5, 12, "harbour-books")
+    assert e.webhook == "dead-lettered after 4 attempts"
+    [row] = lab.reports()["webhook_dead_letters"]
+    assert (row["merchant"], row["type"], row["attempts"], row["error"]) == (
+        "harbour-books",
+        "payment.approved",
+        4,
+        "ConnectError",
+    )
+
+
+def test_merchant_rejects_a_webhook_not_signed_with_its_secret(lab):
+    lab.webhook_secrets["corner-market"] = b"x" * 32
+    assert lab.tap(5, 12).webhook == "dead-lettered after 4 attempts"
+    assert lab.reports()["webhook_dead_letters"][0]["error"] == "HTTP 400"
+
+
 def test_three_wrong_fingers_lock_the_sensor(lab):
     assert [lab.scan(False)["result"] for _ in range(3)] == ["fail", "fail", "lockout"]
     assert lab.scan(True)["result"] == "locked"
@@ -365,6 +393,18 @@ def test_bank_page_shows_the_sql_reports(client):
     # merchant, attempts, declined, alerted, risk: one of the two taps was declined
     row = ["corner-market", "2", "1", "0", "50.0%"]
     assert '</td><td class="r">'.join(row) in html
+    assert "Merchant webhook delivered" in log and "Every webhook was delivered." in html
+
+
+def test_bank_page_shows_dead_lettered_webhooks(client):
+    client.post("/api/scan", json={"finger": "owner"})
+    client.post("/api/tap", json={"amount": 5, "hour": 12, "merchant": "harbour-books"})
+    assert "Merchant webhook dead-lettered after 4 attempts" in client.get("/bank").get_data(
+        as_text=True
+    )
+    html = client.get("/bank/reports").get_data(as_text=True)
+    assert "webhook_dead_letters.sql" in html
+    assert '<td class="mono">harbour-books</td><td>payment.approved</td>' in html
 
 
 def test_bank_page_charts_the_metrics(client):

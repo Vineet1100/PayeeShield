@@ -13,6 +13,8 @@ Streamlit app (``app.py``) and the bank API (``bank/``):
 - after every attempt the fraud monitor looks across the whole log for card testing,
   leaked data, denied purchases, impossible travel between in-store terminals, risky
   merchants and spending that doesn't fit the owner
+- every result is sent to the merchant as a signed webhook, as the bank API does; one
+  demo merchant's endpoint is busy and one is offline, so retries and dead letters show
 
 Payment attempts are kept in an in-memory SQLite ledger, the same ``bank.ledger.Ledger``
 the bank API uses, so the bank page can show the analytics SQL from ``queries/``.
@@ -26,10 +28,11 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 
+import httpx
 import pyotp
 
-from bank import fraud, geo, merchants
-from bank.core import Transaction
+from bank import fraud, geo, merchants, webhooks
+from bank.core import APPROVED, DECLINED, Transaction
 from bank.cvv import DynamicCVV
 from bank.ledger import REPORTS, Ledger
 
@@ -50,6 +53,8 @@ PAGE_CHANNELS = {v: k for k, v in LEDGER_CHANNELS.items()}
 MERCHANTS = {"In-Store": "corner-market", "Online": "northwind-electronics"}
 # terminals the in-store mission can pick, each in a different city: "Corner Market, Toronto"
 STORES = {m: f"{m.replace('-', ' ').title()}, {c[0]}" for m, c in geo.MERCHANT_CITIES.items()}
+BUSY_ENDPOINTS = {"plateau-cafe"}  # turns away the first attempt of each webhook
+OFFLINE_ENDPOINTS = {"harbour-books"}  # never answers, so its webhooks are dead-lettered
 
 
 @dataclass
@@ -63,6 +68,7 @@ class Entry:
     block: bool  # counted as a blocked fraud attempt
     hour: int  # the visitor's local hour, for the fraud model
     merchant: str
+    webhook: str  # how the merchant webhook delivery went
 
     def public(self) -> dict:
         d = asdict(self)
@@ -102,6 +108,14 @@ class CardLab:
         self._alert_keys: set[tuple[str, int]] = set()
         self.done: set[int] = set()
         self.lock = threading.Lock()
+        # each merchant shares its own webhook secret with the bank and runs the real check
+        self.webhook_secrets = {m: secrets.token_bytes(32) for m in {*MERCHANTS.values(), *STORES}}
+        self.receivers = {m: webhooks.Receiver(k) for m, k in self.webhook_secrets.items()}
+        self.webhook_http = httpx.Client(
+            transport=httpx.MockTransport(self._merchant_endpoint), trust_env=False
+        )
+        self.webhooks: dict[int, str] = {}  # ledger row id -> delivery outcome
+        self._busy = False
 
     # ------------------------------------------------------------------ card
     def step(self) -> int:
@@ -154,6 +168,7 @@ class CardLab:
                 bool(r["security_block"]),
                 r["hour"],
                 r["merchant_id"],
+                self.webhooks[r["id"]],
             )
             for r in self.db.transactions()
         ]
@@ -179,11 +194,40 @@ class CardLab:
             security_block=block,
             hour=hour,
         )
-        self.db.add_transaction(tx)
+        self.webhooks[self.db.add_transaction(tx)] = self._send_webhook(tx)
         self.db.keep_latest(MAX_LEDGER)
         entries = self.ledger
+        self.webhooks = {k: v for k, v in self.webhooks.items() if k >= entries[0].id}
         self._monitor(entries)
         return entries[-1]
+
+    def _send_webhook(self, tx: Transaction) -> str:
+        """Tells the merchant the result, retrying as the bank API does, without the waits."""
+        event = webhooks.payment_event(APPROVED if tx.approved else DECLINED, tx)
+        url = f"https://{tx.merchant_id}.example.com/hooks"
+        secret = self.webhook_secrets[tx.merchant_id]
+        attempts, error = webhooks.send(self.webhook_http, url, secret, event, sleep=lambda _: None)
+        if error:
+            self.db.add_dead_letter(tx.merchant_id, event, attempts, error)
+            return f"dead-lettered after {attempts} attempts"
+        return "delivered" if attempts == 1 else f"delivered on attempt {attempts}"
+
+    def _merchant_endpoint(self, request: httpx.Request) -> httpx.Response:
+        merchant = request.url.host.split(".")[0]
+        if merchant in OFFLINE_ENDPOINTS:
+            raise httpx.ConnectError("merchant endpoint offline")
+        if merchant in BUSY_ENDPOINTS:
+            # turns away every other request: each event fails once, then the retry lands
+            self._busy = not self._busy
+            if self._busy:
+                return httpx.Response(503)
+        try:
+            self.receivers[merchant].verify(
+                request.headers[webhooks.SIGNATURE_HEADER], request.content
+            )
+        except webhooks.WebhookError:
+            return httpx.Response(400)
+        return httpx.Response(200)
 
     def tap(self, amount: float, hour: int, merchant: str = MERCHANTS["In-Store"]) -> Entry:
         left = self.unlocked_until - self.clock()

@@ -4,7 +4,6 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Up next
 
-- [ ] **Webhook delivery in the live demo.** Show each payment's merchant webhook in the live demo (sent, retried or dead-lettered) and add the dead-letter report to the bank page's SQL reports.
 - [ ] **Key rotation.** Support several active keys per client with key ids, so keys can be rotated without downtime.
 - [ ] **Data quality checks.** Validate the ledger (no negative amounts, no duplicate ids, timestamps in order) before analytics runs, and report anything that fails.
 - [ ] **Type checking and coverage in CI.** Run mypy and fail the build if test coverage drops below the current level.
@@ -14,6 +13,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
+- 2026-12-08: The live demo now sends every payment result to the merchant as a signed webhook, shows in the payment log whether it was delivered, retried or dead-lettered, and lists undelivered webhooks in the bank page's SQL reports.
 - 2026-12-07: Failed merchant webhooks are now retried with exponential backoff, and events that still fail go to a dead-letter table the bank reports on through a new `webhook_dead_letters.sql` report.
 - 2026-12-06: The bank API now sends each final payment result to the merchant as a webhook signed with HMAC-SHA256 and a timestamp, and merchants get a receiver that rejects forged, stale and replayed events.
 - 2026-12-06: Added a 33-second demo video to the README, recorded from the live demo.

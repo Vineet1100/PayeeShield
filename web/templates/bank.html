@@ -26,7 +26,7 @@
     <div class="panel-h"><h2>Payment log</h2><span>newest first</span></div>
     <ul class="log" id="log">
       {% for e in ledger %}
-      <li><time class="num" data-t="{{ e.t }}"></time><span class="ch">{{ e.channel }}</span><span><span class="pill {{ 'ok' if e.ok else 'bad' }}">{{ 'APPROVED' if e.ok else 'DECLINED' }}</span> {{ e.reason }}</span><span class="amt">${{ '{:,.2f}'.format(e.amount) }}</span></li>
+      <li><time class="num" data-t="{{ e.t }}"></time><span class="ch">{{ e.channel }}</span><span><span class="pill {{ 'ok' if e.ok else 'bad' }}">{{ 'APPROVED' if e.ok else 'DECLINED' }}</span> {{ e.reason }}<small class="hook{{ ' bad' if 'dead' in e.webhook else ' warn' if 'attempt' in e.webhook }}">Merchant webhook {{ e.webhook }}</small></span><span class="amt">${{ '{:,.2f}'.format(e.amount) }}</span></li>
       {% else %}
       <li class="empty" style="display:block">No payments yet. Run a mission to fill the log.</li>
       {% endfor %}
@@ -134,6 +134,20 @@
         <tbody>
           {% for r in reports.merchant_risk %}
           <tr><td class="mono">{{ r.merchant_id }}</td><td class="r">{{ r.attempts }}</td><td class="r">{{ r.declined }}</td><td class="r">{{ r.alerted }}</td><td class="r">{{ r.risk_pct }}%</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="report wide">
+      <h3>Undelivered merchant webhooks</h3>
+      <a class="mono" href="{{ sql }}webhook_dead_letters.sql" target="_blank" rel="noopener">webhook_dead_letters.sql</a>
+      <table>
+        <thead><tr><th>Event</th><th>Merchant</th><th>Type</th><th class="r">Attempts</th><th>Last error</th></tr></thead>
+        <tbody>
+          {% for r in reports.webhook_dead_letters %}
+          <tr><td class="mono">{{ r.event_id }}</td><td class="mono">{{ r.merchant }}</td><td>{{ r.type }}</td><td class="r">{{ r.attempts }}</td><td>{{ r.error }}</td></tr>
+          {% else %}
+          <tr><td colspan="5" class="empty">Every webhook was delivered. Harbour Books in Vancouver has its endpoint offline, so paying there fills this table.</td></tr>
           {% endfor %}
         </tbody>
       </table>
