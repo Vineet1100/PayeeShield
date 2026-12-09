@@ -58,7 +58,7 @@ flowchart LR
 
 Every arrow into the bank crosses a trust boundary, so every request is authenticated the same way:
 
-1. **Signed requests.** Each client has its own secret and signs `method, path, timestamp, nonce, SHA-256(body)` with HMAC-SHA256. A changed amount, path or body breaks the signature.
+1. **Signed requests.** Each client has its own secret and signs `method, path, timestamp, nonce, SHA-256(body)` with HMAC-SHA256. A changed amount, path or body breaks the signature. The `X-Key-Id` header says which of the client's active keys signed it, so keys can be rotated without downtime.
 2. **Freshness.** Requests older than 5 minutes are refused, and each nonce works once, so a captured request can't be replayed.
 3. **Scopes.** Each client can only call the endpoints its job needs. A terminal can't read alerts, and the MCP server can't authorize payments.
 4. **Authentication before parsing.** The body is only validated after the signature checks out, so an attacker learns nothing about the request format.
@@ -114,6 +114,7 @@ Using STRIDE. Every row has a test in `tests/`.
 | Threat | Example | Control | Test |
 |---|---|---|---|
 | **Spoofing** a client | Attacker calls the API as a terminal | Per-client HMAC signatures, unknown clients rejected | `test_forged_signature_is_rejected`, `test_unknown_client_is_rejected` |
+| **Spoofing** with a leaked client key | Attacker keeps using a terminal's old key after it leaks | Several active keys per client, chosen by `X-Key-Id`, so the key is replaced without downtime; once the old id is removed its requests are refused and logged as `unknown key id`; keys never appear in `repr` | `test_old_and_new_keys_both_work_during_rotation`, `test_retired_key_id_is_rejected`, `test_bad_client_keys_stop_startup`, `test_settings_never_print_keys` |
 | **Spoofing** the cardholder | Thief taps a stolen card | Chip only signs after a fingerprint match | `test_locked_or_cloned_card_is_declined` |
 | **Spoofing** with a cloned card | Copied card used in Vancouver minutes after the real one paid in Toronto | Impossible-travel alert when the distance between two in-store merchants needs more than 900 km/h | `test_impossible_travel_raises_an_alert`, `test_too_fast_between_cities_is_flagged`, `test_paying_in_two_far_cities_flags_impossible_travel` |
 | **Spoofing** with stolen card details | Card tested at a merchant with many failed attempts, or a large first purchase at a merchant the card has never used | Merchant risk alert when at least half of a merchant's 5+ past attempts were declined or alerted, or a first purchase there is $500 or more; `merchant_risk.sql` ranks merchants the same way | `test_purchase_at_a_high_risk_merchant_raises_an_alert`, `test_large_first_purchase_at_a_merchant_raises_an_alert`, `test_merchant_risk_ranks_by_declines_and_alerts`, `test_paying_where_most_attempts_failed_raises_a_merchant_alert` |
@@ -134,7 +135,7 @@ Using STRIDE. Every row has a test in `tests/`.
 
 | Key | Held by | Purpose |
 |---|---|---|
-| Client secrets (one per client) | Each client and the bank | Request signatures |
+| Client keys (one or more per client, each with a key id) | Each client and the bank | Request signatures |
 | Webhook secrets (one per merchant) | Each merchant and the bank | Signing payment results sent to merchants |
 | Card key | Card's secure element and the bank | In-store cryptograms |
 | TOTP secret | Card and the bank | Dynamic CVV |
@@ -145,7 +146,8 @@ Using STRIDE. Every row has a test in `tests/`.
 - `python -m bank.keys` generates a fresh set with Python's `secrets` module.
 - `.env`, key files and logs are in `.gitignore`, and CI scans the whole git history for leaked secrets on every push.
 - `Settings` hides keys from its `repr`, so they can't end up in a log or traceback by accident.
-- To rotate, generate new keys, update the environment and restart. Old signatures stop working straight away.
+- Client keys rotate without downtime: add the new key id next to the old one, move the client over, then remove the old id. Requests signed with a removed key are refused.
+- Other keys rotate by generating new ones, updating the environment and restarting. Old signatures stop working straight away.
 
 ## MCP server security
 

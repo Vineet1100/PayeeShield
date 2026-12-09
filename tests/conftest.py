@@ -13,6 +13,7 @@ from bank.config import Client, Settings
 from bank.cvv import DynamicCVV
 from bank.security import sign_request
 
+KEY_ID = "2026-12"
 SCOPES = {
     "merchant-pos": {"authorize:in_store"},
     "merchant-web": {"authorize:online"},
@@ -23,7 +24,7 @@ SCOPES = {
 
 def make_settings(tmp_path, **overrides) -> Settings:
     clients = {
-        cid: Client(cid, secrets.token_urlsafe(48).encode(), frozenset(scopes))
+        cid: Client(cid, {KEY_ID: secrets.token_urlsafe(48).encode()}, frozenset(scopes))
         for cid, scopes in SCOPES.items()
     }
     settings = Settings(
@@ -61,7 +62,7 @@ def http(app):
 @pytest.fixture
 def clients(settings, http):
     return {
-        cid: BankClient("http://testserver", cid, c.secret.decode(), http)
+        cid: BankClient("http://testserver", cid, c.keys[KEY_ID].decode(), KEY_ID, http)
         for cid, c in settings.clients.items()
     }
 
@@ -76,13 +77,15 @@ def signed(http, settings, client_id, method, path, payload=None, **tweaks):
     body = b"" if payload is None else json.dumps(payload).encode()
     timestamp = str(tweaks.get("timestamp", int(time.time())))
     nonce = tweaks.get("nonce", secrets.token_hex(16))
-    secret = settings.clients[client_id].secret
+    key_id = tweaks.get("key_id", KEY_ID)
+    secret = settings.clients[client_id].keys.get(key_id, b"unknown key")
     signature = tweaks.get("signature") or sign_request(
         secret, method, path, timestamp, nonce, body
     )
     headers = {
         "Content-Type": "application/json",
         "X-Client-Id": client_id,
+        "X-Key-Id": key_id,
         "X-Timestamp": timestamp,
         "X-Nonce": nonce,
         "X-Signature": signature,

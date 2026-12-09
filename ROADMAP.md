@@ -4,7 +4,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Up next
 
-- [ ] **Key rotation.** Support several active keys per client with key ids, so keys can be rotated without downtime.
+- [ ] **Webhook secret rotation.** Sign merchant webhooks with a key id too, so a merchant's webhook secret can be rotated without rejecting events in flight.
 - [ ] **Data quality checks.** Validate the ledger (no negative amounts, no duplicate ids, timestamps in order) before analytics runs, and report anything that fails.
 - [ ] **Type checking and coverage in CI.** Run mypy and fail the build if test coverage drops below the current level.
 - [ ] **Docker setup.** A Dockerfile and docker-compose file that start the bank API, the demo and the MCP server with one command, running as a non-root user.
@@ -13,6 +13,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
+- 2026-12-09: Each bank API client can now have several active signing keys, picked by an `X-Key-Id` header, so a leaked or old key can be replaced without downtime and is refused once removed.
 - 2026-12-08: The live demo now sends every payment result to the merchant as a signed webhook, shows in the payment log whether it was delivered, retried or dead-lettered, and lists undelivered webhooks in the bank page's SQL reports.
 - 2026-12-07: Failed merchant webhooks are now retried with exponential backoff, and events that still fail go to a dead-letter table the bank reports on through a new `webhook_dead_letters.sql` report.
 - 2026-12-06: The bank API now sends each final payment result to the merchant as a webhook signed with HMAC-SHA256 and a timestamp, and merchants get a receiver that rejects forged, stale and replayed events.

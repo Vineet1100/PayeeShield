@@ -133,6 +133,8 @@ The same reports are served as JSON from `GET /v1/reports/{name}` (for example `
 
 `POST /v1/fraud/score` returns the verdict, the reason, the robust z-score and `drivers`: how much the amount, hour and channel each raised the pattern score, largest first. Fraud alerts from the pattern model name the main factor in their title.
 
+**Key rotation.** Each client can have several active keys, each with its own id, and says which one signed a request in the `X-Key-Id` header. To rotate a key without downtime, add a new id next to the old one in `BANK_CLIENTS` (for example `"keys": {"2026-11": "<old>", "2026-12": "<new>"}`), move the client over to the new id, then remove the old one; from then on, requests signed with it are refused and the audit log records `unknown key id`. `python -m bank.keys` names keys by month, and a plain `"secret"` still works as the key id `default`.
+
 **Signed webhooks.** When a payment is final, the bank posts the result to the merchant that started it, if that merchant has a `webhook_url` in `BANK_CLIENTS` (HTTPS only). The event carries only the merchant, channel, amount and generic response code, never the card or the decline reason. It is sent after the response, so a slow merchant endpoint can't hold up a payment. The `X-Webhook-Signature: t=<timestamp>,v1=<hex>` header is an HMAC-SHA256 of the timestamp and the exact body, made with a per-merchant `webhook_secret` that is separate from the merchant's API key. On the merchant's side, `bank.webhooks.Receiver` checks the signature, refuses anything older than 5 minutes and refuses an event id it has already seen. A failed delivery is retried after 1, 2 and 4 seconds (exponential backoff), with the same event id each time so the receiver drops any repeat it already got. An event that still fails after four attempts goes to a dead-letter table in the ledger, with the last error, and the `webhook_dead_letters` report lists them for follow-up. Every delivery, how many attempts it took and whether it succeeded goes to the audit log. The live demo shows this flow for every payment, with no waiting between retries.
 
 **MCP server.** Gives an AI agent four read-only tools: `score_transaction`, `list_fraud_alerts`, `get_payment_stats` and `get_ledger_report` (the reports above). It can't move money or see card numbers, and its credentials can't reach the payment endpoints even if the server is compromised. Add it to an MCP client (for example Claude Desktop) like this:
@@ -147,6 +149,7 @@ The same reports are served as JSON from `GET /v1/reports/{name}` (for example `
         "PYTHONPATH": "/path/to/biometric-card-fraud-analytics",
         "MCP_BANK_URL": "http://127.0.0.1:8080",
         "MCP_CLIENT_ID": "fraud-agent",
+        "MCP_KEY_ID": "<from your .env>",
         "MCP_CLIENT_SECRET": "<from your .env>"
       }
     }

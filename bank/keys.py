@@ -6,8 +6,11 @@ Each client gets only the scopes it needs. Keep the output out of git
 
 import json
 import secrets
+import time
 
 import pyotp
+
+KEY_ID = time.strftime("%Y-%m")  # dated, so the next rotation gets a new id
 
 
 def generate() -> str:
@@ -16,13 +19,20 @@ def generate() -> str:
 
     clients = {
         "merchant-pos": {
-            "secret": key(),
+            "keys": {KEY_ID: key()},
             "scopes": ["authorize:in_store"],
             "webhook_secret": key(),
         },
-        "merchant-web": {"secret": key(), "scopes": ["authorize:online"], "webhook_secret": key()},
-        "cardholder-app": {"secret": key(), "scopes": ["approvals:decide"]},
-        "fraud-agent": {"secret": key(), "scopes": ["fraud:score", "alerts:read", "stats:read"]},
+        "merchant-web": {
+            "keys": {KEY_ID: key()},
+            "scopes": ["authorize:online"],
+            "webhook_secret": key(),
+        },
+        "cardholder-app": {"keys": {KEY_ID: key()}, "scopes": ["approvals:decide"]},
+        "fraud-agent": {
+            "keys": {KEY_ID: key()},
+            "scopes": ["fraud:score", "alerts:read", "stats:read"],
+        },
     }
     lines = [
         "BANK_ENV=production",
@@ -32,11 +42,13 @@ def generate() -> str:
         f"BANK_TOKEN_KEY={key()}",
         f"BANK_CLIENTS='{json.dumps(clients)}'",
         "# to send a merchant signed payment webhooks, add a webhook_url to it in BANK_CLIENTS",
+        "# to rotate a client's key, add a second key id, move the client to it, then drop the old",
         "",
         "# the MCP server uses the fraud-agent credentials",
         "MCP_BANK_URL=http://127.0.0.1:8080",
         "MCP_CLIENT_ID=fraud-agent",
-        f"MCP_CLIENT_SECRET={clients['fraud-agent']['secret']}",
+        f"MCP_KEY_ID={KEY_ID}",
+        f"MCP_CLIENT_SECRET={clients['fraud-agent']['keys'][KEY_ID]}",
     ]
     return "\n".join(lines)
 

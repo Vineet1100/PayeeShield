@@ -7,12 +7,15 @@ Generate a fresh set with:  python -m bank.keys > .env
 
 import json
 import os
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 from .client import LOCAL_HOSTS
+from .security import DEFAULT_KEY_ID
 
 MIN_KEY_BYTES = 32
+KEY_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 
 SCOPES = {
     "authorize:in_store",  # card terminals
@@ -31,10 +34,10 @@ class ConfigError(RuntimeError):
 @dataclass(frozen=True)
 class Client:
     id: str
-    secret: bytes
+    keys: dict[str, bytes] = field(repr=False)  # key id -> secret; several while rotating
     scopes: frozenset[str]
     webhook_url: str = ""  # where payment results go; empty means no webhooks
-    webhook_secret: bytes = b""
+    webhook_secret: bytes = field(default=b"", repr=False)
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,20 @@ def _check_webhook(client_id: str, url: str, secret: bytes) -> None:
         raise ConfigError(f"client {client_id!r} webhook_url must use https")
 
 
+def _keys(client_id: str, entry: dict) -> dict[str, bytes]:
+    keys = {str(key_id): str(secret).encode() for key_id, secret in entry.get("keys", {}).items()}
+    if "secret" in entry:
+        keys.setdefault(DEFAULT_KEY_ID, str(entry["secret"]).encode())
+    if not keys:
+        raise ConfigError(f"client {client_id!r} needs a secret or keys")
+    for key_id, secret in keys.items():
+        if not KEY_ID_PATTERN.match(key_id):
+            raise ConfigError(f"client {client_id!r} has an invalid key id {key_id!r}")
+        if len(secret) < MIN_KEY_BYTES:
+            raise ConfigError(f"client {client_id!r} key {key_id!r} needs {MIN_KEY_BYTES}+ bytes")
+    return keys
+
+
 def _clients(raw: str) -> dict[str, Client]:
     try:
         data = json.loads(raw)
@@ -80,10 +97,8 @@ def _clients(raw: str) -> dict[str, Client]:
         raise ConfigError("BANK_CLIENTS is not valid JSON") from exc
     clients = {}
     for client_id, entry in data.items():
-        secret = str(entry.get("secret", "")).encode()
+        keys = _keys(client_id, entry)
         scopes = frozenset(entry.get("scopes", []))
-        if len(secret) < MIN_KEY_BYTES:
-            raise ConfigError(f"client {client_id!r} needs a secret of {MIN_KEY_BYTES}+ bytes")
         unknown = scopes - SCOPES
         if unknown:
             raise ConfigError(f"client {client_id!r} has unknown scopes {sorted(unknown)}")
@@ -91,7 +106,7 @@ def _clients(raw: str) -> dict[str, Client]:
         webhook_secret = str(entry.get("webhook_secret", "")).encode()
         if webhook_url:
             _check_webhook(client_id, webhook_url, webhook_secret)
-        clients[client_id] = Client(client_id, secret, scopes, webhook_url, webhook_secret)
+        clients[client_id] = Client(client_id, keys, scopes, webhook_url, webhook_secret)
     if not clients:
         raise ConfigError("BANK_CLIENTS has no clients")
     return clients

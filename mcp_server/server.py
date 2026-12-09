@@ -24,6 +24,7 @@ from pydantic import Field
 
 from bank.client import BankClient, BankError
 from bank.ledger import REPORTS
+from bank.security import DEFAULT_KEY_ID
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
 
@@ -96,7 +97,7 @@ def main() -> None:
     if not client_id or len(secret) < 32:
         sys.exit("set MCP_CLIENT_ID and MCP_CLIENT_SECRET (see python -m bank.keys)")
     try:
-        bank = BankClient(url, client_id, secret)
+        bank = BankClient(url, client_id, secret, os.environ.get("MCP_KEY_ID", DEFAULT_KEY_ID))
     except BankError as exc:
         sys.exit(str(exc))
     create_server(bank).run("stdio")

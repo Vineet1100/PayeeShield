@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .security import sign_request
+from .security import DEFAULT_KEY_ID, sign_request
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
 
@@ -18,7 +18,12 @@ class BankError(RuntimeError):
 
 class BankClient:
     def __init__(
-        self, base_url: str, client_id: str, secret: str, http: httpx.Client | None = None
+        self,
+        base_url: str,
+        client_id: str,
+        secret: str,
+        key_id: str = DEFAULT_KEY_ID,
+        http: httpx.Client | None = None,
     ):
         url = urlparse(base_url)
         # credentials only travel over TLS, unless the bank is on this machine
@@ -26,6 +31,7 @@ class BankClient:
             raise BankError("refusing to send credentials over plain HTTP to a remote host")
         self.base_url = base_url.rstrip("/")
         self.client_id = client_id
+        self.key_id = key_id
         self._secret = secret.encode()
         self._http = http or httpx.Client(timeout=10.0, follow_redirects=False)
 
@@ -38,6 +44,7 @@ class BankClient:
         headers = {
             "Content-Type": "application/json",
             "X-Client-Id": self.client_id,
+            "X-Key-Id": self.key_id,
             "X-Timestamp": timestamp,
             "X-Nonce": nonce,
             "X-Signature": sign_request(self._secret, method, path, timestamp, nonce, body),

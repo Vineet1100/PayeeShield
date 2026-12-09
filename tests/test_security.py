@@ -4,13 +4,16 @@ import json
 import os
 import secrets
 import time
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from bank.api import create_app
-from bank.config import ConfigError, load_settings
-from tests.conftest import make_settings, signed
+from bank.config import ConfigError, _clients, load_settings
+from bank.keys import generate
+from bank.security import DEFAULT_KEY_ID
+from tests.conftest import KEY_ID, make_settings, signed
 
 ONLINE = "/v1/authorize/online"
 
@@ -67,6 +70,43 @@ def test_replayed_request_is_rejected(http, settings):
     second = signed(http, settings, "merchant-web", "POST", ONLINE, online_payload(), nonce=nonce)
     assert first.status_code == 200
     assert second.status_code == 401
+
+
+def test_old_and_new_keys_both_work_during_rotation(tmp_path):
+    settings = make_settings(tmp_path)
+    merchant = settings.clients["merchant-web"]
+    rotating = replace(merchant, keys={"2026-11": b"o" * 40} | merchant.keys)
+    settings = replace(settings, clients=settings.clients | {"merchant-web": rotating})
+    http = TestClient(create_app(settings))
+    for key_id in ("2026-11", KEY_ID):
+        r = signed(http, settings, "merchant-web", "POST", ONLINE, online_payload(), key_id=key_id)
+        assert r.status_code == 200
+
+
+def test_retired_key_id_is_rejected(http, settings):
+    # once the old key is removed, requests signed with it stop working
+    r = signed(http, settings, "merchant-web", "POST", ONLINE, online_payload(), key_id="2026-11")
+    assert r.status_code == 401
+    with open(settings.audit_log_path) as f:
+        assert "unknown key id" in f.read()
+
+
+def test_plain_secret_is_the_default_key():
+    clients = _clients(json.dumps({"shop": {"secret": "s" * 40, "scopes": []}}))
+    assert clients["shop"].keys == {DEFAULT_KEY_ID: b"s" * 40}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {},  # no key at all
+        {"keys": {"2026-12": "short"}},
+        {"keys": {"bad id!": "s" * 40}},
+    ],
+)
+def test_bad_client_keys_stop_startup(entry):
+    with pytest.raises(ConfigError):
+        _clients(json.dumps({"shop": {"scopes": []} | entry}))
 
 
 def test_client_cannot_use_another_clients_scope(http, settings):
@@ -175,6 +215,15 @@ def test_missing_or_weak_keys_stop_startup(monkeypatch):
         load_settings()
 
 
+def test_generated_keys_load(monkeypatch):
+    for line in generate().splitlines():
+        if "=" in line and not line.startswith("#"):
+            name, value = line.split("=", 1)
+            monkeypatch.setenv(name, value.strip("'"))
+    agent = load_settings().clients["fraud-agent"]
+    assert agent.keys[os.environ["MCP_KEY_ID"]] == os.environ["MCP_CLIENT_SECRET"].encode()
+
+
 def test_unknown_scope_stops_startup(monkeypatch):
     for name in ("BANK_CARD_KEY", "BANK_DEVICE_KEY", "BANK_TOKEN_KEY"):
         monkeypatch.setenv(name, "k" * 40)
@@ -190,4 +239,6 @@ def test_settings_never_print_keys(settings):
     text = repr(settings)
     assert settings.card_key.hex() not in text
     for client in settings.clients.values():
-        assert client.secret.decode() not in text
+        for secret in client.keys.values():
+            assert secret.decode() not in text
+            assert secret.decode() not in repr(client)

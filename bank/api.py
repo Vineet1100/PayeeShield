@@ -21,7 +21,14 @@ from . import fraud, webhooks
 from .config import Client, Settings, load_settings
 from .core import APPROVED, PENDING, Bank
 from .ledger import REPORTS
-from .security import SIGNATURE_HEADERS, NonceCache, RateLimiter, sign_request, signatures_match
+from .security import (
+    DEFAULT_KEY_ID,
+    SIGNATURE_HEADERS,
+    NonceCache,
+    RateLimiter,
+    sign_request,
+    signatures_match,
+)
 
 MONEY = {"gt": 0, "le": 10_000, "max_digits": 7, "decimal_places": 2}
 MERCHANT_ID = r"^[a-z0-9][a-z0-9-]{2,39}$"  # also keeps free text out of alerts
@@ -155,7 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log(request.headers.get("X-Client-Id", "-")[:64], request.url.path, auth_failed=reason)
             return HTTPException(401, "unauthorized")
 
-        client_id, timestamp, nonce, signature = (
+        client_id, key_id, timestamp, nonce, signature = (
             request.headers.get(h, "") for h in SIGNATURE_HEADERS
         )
         body = await request.body()
@@ -164,6 +171,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         client = settings.clients.get(client_id)
         if client is None:
             raise reject("unknown client")
+        # several keys can be live at once, so a client can move to a new one without downtime
+        secret = client.keys.get(key_id or DEFAULT_KEY_ID)
+        if secret is None:
+            raise reject("unknown key id")
         if (
             not timestamp.isdigit()
             or abs(time.time() - int(timestamp)) > settings.max_clock_skew_seconds
@@ -171,9 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise reject("stale or missing timestamp")
         if not 16 <= len(nonce) <= 128:
             raise reject("bad nonce")
-        expected = sign_request(
-            client.secret, request.method, request.url.path, timestamp, nonce, body
-        )
+        expected = sign_request(secret, request.method, request.url.path, timestamp, nonce, body)
         if not signatures_match(expected, signature):
             raise reject("bad signature")
         if not nonces.use(f"{client_id}:{nonce}"):

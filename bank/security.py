@@ -6,7 +6,8 @@ import threading
 import time
 from collections import OrderedDict
 
-SIGNATURE_HEADERS = ("X-Client-Id", "X-Timestamp", "X-Nonce", "X-Signature")
+DEFAULT_KEY_ID = "default"  # the key id of a plain "secret", and of requests without X-Key-Id
+SIGNATURE_HEADERS = ("X-Client-Id", "X-Key-Id", "X-Timestamp", "X-Nonce", "X-Signature")
 
 
 def canonical_request(method: str, path: str, timestamp: str, nonce: str, body: bytes) -> bytes:
