@@ -35,6 +35,7 @@ from bank import fraud, geo, merchants, webhooks
 from bank.core import APPROVED, DECLINED, Transaction
 from bank.cvv import DynamicCVV
 from bank.ledger import REPORTS, Ledger
+from bank.security import DEFAULT_KEY_ID
 
 UNLOCK_SECONDS = 15
 BIO_MAX_FAILURES, BIO_LOCK_SECONDS = 3, 30
@@ -110,7 +111,9 @@ class CardLab:
         self.lock = threading.Lock()
         # each merchant shares its own webhook secret with the bank and runs the real check
         self.webhook_secrets = {m: secrets.token_bytes(32) for m in {*MERCHANTS.values(), *STORES}}
-        self.receivers = {m: webhooks.Receiver(k) for m, k in self.webhook_secrets.items()}
+        self.receivers = {
+            m: webhooks.Receiver({DEFAULT_KEY_ID: k}) for m, k in self.webhook_secrets.items()
+        }
         self.webhook_http = httpx.Client(
             transport=httpx.MockTransport(self._merchant_endpoint), trust_env=False
         )
@@ -206,7 +209,9 @@ class CardLab:
         event = webhooks.payment_event(APPROVED if tx.approved else DECLINED, tx)
         url = f"https://{tx.merchant_id}.example.com/hooks"
         secret = self.webhook_secrets[tx.merchant_id]
-        attempts, error = webhooks.send(self.webhook_http, url, secret, event, sleep=lambda _: None)
+        attempts, error = webhooks.send(
+            self.webhook_http, url, DEFAULT_KEY_ID, secret, event, sleep=lambda _: None
+        )
         if error:
             self.db.add_dead_letter(tx.merchant_id, event, attempts, error)
             return f"dead-lettered after {attempts} attempts"

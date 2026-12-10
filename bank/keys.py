@@ -21,11 +21,13 @@ def generate() -> str:
         "merchant-pos": {
             "keys": {KEY_ID: key()},
             "scopes": ["authorize:in_store"],
+            "webhook_key_id": KEY_ID,
             "webhook_secret": key(),
         },
         "merchant-web": {
             "keys": {KEY_ID: key()},
             "scopes": ["authorize:online"],
+            "webhook_key_id": KEY_ID,
             "webhook_secret": key(),
         },
         "cardholder-app": {"keys": {KEY_ID: key()}, "scopes": ["approvals:decide"]},
@@ -43,6 +45,7 @@ def generate() -> str:
         f"BANK_CLIENTS='{json.dumps(clients)}'",
         "# to send a merchant signed payment webhooks, add a webhook_url to it in BANK_CLIENTS",
         "# to rotate a client's key, add a second key id, move the client to it, then drop the old",
+        "# to rotate a webhook secret, the merchant adds the new key id, then the bank switches",
         "",
         "# the MCP server uses the fraud-agent credentials",
         "MCP_BANK_URL=http://127.0.0.1:8080",

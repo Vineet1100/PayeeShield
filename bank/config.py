@@ -38,6 +38,7 @@ class Client:
     scopes: frozenset[str]
     webhook_url: str = ""  # where payment results go; empty means no webhooks
     webhook_secret: bytes = field(default=b"", repr=False)
+    webhook_key_id: str = DEFAULT_KEY_ID  # sent with each webhook so merchants can rotate
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,9 @@ def _secret(name: str) -> bytes:
     return value.encode()
 
 
-def _check_webhook(client_id: str, url: str, secret: bytes) -> None:
+def _check_webhook(client_id: str, url: str, secret: bytes, key_id: str) -> None:
+    if not KEY_ID_PATTERN.match(key_id):
+        raise ConfigError(f"client {client_id!r} has an invalid webhook_key_id {key_id!r}")
     if len(secret) < MIN_KEY_BYTES:
         raise ConfigError(f"client {client_id!r} needs a webhook_secret of {MIN_KEY_BYTES}+ bytes")
     parsed = urlparse(url)
@@ -104,9 +107,12 @@ def _clients(raw: str) -> dict[str, Client]:
             raise ConfigError(f"client {client_id!r} has unknown scopes {sorted(unknown)}")
         webhook_url = str(entry.get("webhook_url", ""))
         webhook_secret = str(entry.get("webhook_secret", "")).encode()
+        webhook_key_id = str(entry.get("webhook_key_id", DEFAULT_KEY_ID))
         if webhook_url:
-            _check_webhook(client_id, webhook_url, webhook_secret)
-        clients[client_id] = Client(client_id, keys, scopes, webhook_url, webhook_secret)
+            _check_webhook(client_id, webhook_url, webhook_secret, webhook_key_id)
+        clients[client_id] = Client(
+            client_id, keys, scopes, webhook_url, webhook_secret, webhook_key_id
+        )
     if not clients:
         raise ConfigError("BANK_CLIENTS has no clients")
     return clients

@@ -9,19 +9,43 @@ import httpx
 import pytest
 
 from bank.config import ConfigError, _clients
-from bank.webhooks import SIGNATURE_HEADER, Receiver, WebhookError, signature_header
+from bank.security import DEFAULT_KEY_ID
+from bank.webhooks import SIGNATURE_HEADER, Receiver, WebhookError, sign, signature_header
 from tests.test_payments import PAN, answer, pay_online, tap
 
+KEY_ID = "2026-12"
 SECRET = secrets.token_bytes(32)
+KEYS = {KEY_ID: SECRET}
 BODY = b'{"id":"evt_1","type":"payment.approved"}'
 
 
-def header(body=BODY, secret=SECRET, timestamp=None):
-    return signature_header(secret, body, int(time.time()) if timestamp is None else timestamp)
+def header(body=BODY, secret=SECRET, timestamp=None, key_id=KEY_ID):
+    timestamp = int(time.time()) if timestamp is None else timestamp
+    return signature_header(key_id, secret, body, timestamp)
 
 
 def test_signed_webhook_is_accepted():
-    assert Receiver(SECRET).verify(header(), BODY)["id"] == "evt_1"
+    assert Receiver(KEYS).verify(header(), BODY)["id"] == "evt_1"
+
+
+def test_old_and_new_webhook_secrets_both_work_during_rotation():
+    new_secret = secrets.token_bytes(32)
+    receiver = Receiver({KEY_ID: SECRET, "2027-01": new_secret})
+    in_flight = header()  # signed before the bank switched
+    newer = BODY.replace(b"evt_1", b"evt_2")
+    assert receiver.verify(header(newer, new_secret, key_id="2027-01"), newer)["id"] == "evt_2"
+    assert receiver.verify(in_flight, BODY)["id"] == "evt_1"
+    del receiver.keys[KEY_ID]  # once nothing signed with it is in flight
+    with pytest.raises(WebhookError, match="unknown key id"):
+        receiver.verify(header(), BODY)
+
+
+def test_header_without_a_key_id_is_checked_against_the_default_key():
+    timestamp = int(time.time())
+    legacy = f"t={timestamp},v1={sign(SECRET, timestamp, BODY)}"
+    assert Receiver({DEFAULT_KEY_ID: SECRET}).verify(legacy, BODY)["id"] == "evt_1"
+    with pytest.raises(WebhookError, match="unknown key id"):
+        Receiver(KEYS).verify(legacy, BODY)
 
 
 @pytest.mark.parametrize(
@@ -30,17 +54,18 @@ def test_signed_webhook_is_accepted():
         (header(), BODY.replace(b"approved", b"declined")),  # changed in transit
         (header(secret=secrets.token_bytes(32)), BODY),  # signed by someone else
         (header(timestamp=int(time.time()) - 3600), BODY),  # captured an hour ago
+        (header(key_id="2027-01"), BODY),  # right secret, wrong key id
         ("v1=" + "0" * 64, BODY),  # no timestamp
         ("garbage", BODY),
     ],
 )
 def test_forged_or_stale_webhooks_are_rejected(sent_header, body):
     with pytest.raises(WebhookError):
-        Receiver(SECRET).verify(sent_header, body)
+        Receiver(KEYS).verify(sent_header, body)
 
 
 def test_replayed_webhook_is_rejected():
-    receiver = Receiver(SECRET)
+    receiver = Receiver(KEYS)
     sent = header()
     receiver.verify(sent, BODY)
     with pytest.raises(WebhookError, match="replayed"):
@@ -64,6 +89,7 @@ def merchant_inbox(app, settings, waits):
             settings.clients[cid],
             webhook_url=f"https://{cid}.example.com/hooks",
             webhook_secret=secrets.token_bytes(32),
+            webhook_key_id=KEY_ID,
         )
         settings.clients[cid] = merchant
 
@@ -75,16 +101,20 @@ def merchant_inbox(app, settings, waits):
     return inbox
 
 
+def merchant_receiver(merchant) -> Receiver:
+    return Receiver({merchant.webhook_key_id: merchant.webhook_secret})
+
+
 def received(settings, request: httpx.Request) -> dict:
-    merchant = request.url.host.split(".")[0]
-    receiver = Receiver(settings.clients[merchant].webhook_secret)
-    return receiver.verify(request.headers[SIGNATURE_HEADER], request.content)
+    merchant = settings.clients[request.url.host.split(".")[0]]
+    return merchant_receiver(merchant).verify(request.headers[SIGNATURE_HEADER], request.content)
 
 
 def test_in_store_result_is_sent_as_a_signed_webhook(clients, settings, merchant_inbox):
     assert tap(clients, settings) == "00"
     assert tap(clients, settings, atc=1) == "05"  # replayed cryptogram
     events = [received(settings, r) for r in merchant_inbox]
+    assert all(f"kid={KEY_ID}," in r.headers[SIGNATURE_HEADER] for r in merchant_inbox)
     assert [e["type"] for e in events] == ["payment.approved", "payment.declined"]
     assert events[0]["data"] == {
         "merchant_id": "corner-market",
@@ -117,7 +147,7 @@ def test_failed_delivery_is_retried_with_backoff(app, clients, settings, merchan
     assert tap(clients, settings) == "00"
     assert waits == [1, 2]
     # every attempt is the same event, so a merchant that got an earlier one drops the repeat
-    receiver = Receiver(settings.clients["merchant-pos"].webhook_secret)
+    receiver = merchant_receiver(settings.clients["merchant-pos"])
     first, *repeats = merchant_inbox
     receiver.verify(first.headers[SIGNATURE_HEADER], first.content)
     for request in repeats:
@@ -156,6 +186,11 @@ def test_undeliverable_webhook_goes_to_the_dead_letter_report(
         {"webhook_url": "http://shop.example.com/hooks", "webhook_secret": "w" * 40},
         {"webhook_url": "https://shop.example.com/hooks"},  # no secret
         {"webhook_url": "https://shop.example.com/hooks", "webhook_secret": "short"},
+        {
+            "webhook_url": "https://shop.example.com/hooks",
+            "webhook_secret": "w" * 40,
+            "webhook_key_id": "bad id!",
+        },
     ],
 )
 def test_unsafe_webhook_settings_stop_startup(entry):
