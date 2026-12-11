@@ -173,3 +173,42 @@ def test_ledger_file_is_private_and_survives_a_restart(settings):
     mode = stat.S_IMODE(os.stat(settings.ledger_path).st_mode)
     assert mode == 0o600
     assert Bank(settings).stats()["attempts"] == 1
+
+
+def failing(ledger) -> dict[str, str]:
+    return {
+        r["rule"]: r["transaction_ids"] for r in ledger.report("data_quality") if r["failing_rows"]
+    }
+
+
+def test_data_quality_passes_on_a_clean_ledger(ledger):
+    assert len(ledger.report("data_quality")) == 5
+    assert failing(ledger) == {}
+
+
+def test_data_quality_reports_each_broken_rule():
+    ledger = Ledger()
+    now = time.time()
+    ledger.add_transaction(tx(at=now - 100))
+    ledger.add_transaction(tx(at=now - 90))  # same charge 10 seconds later
+    ledger.add_transaction(tx(at=now - 200, amount=Decimal("5.00")))  # older than the row before
+    ledger.add_transaction(tx(at=now + 3600, amount=Decimal("6.00")))
+    ledger.add_transaction(tx(at=now + 3601, amount=Decimal("7.00"), security_block=True))
+    # the schema refuses this row, so switch the check off to simulate an imported bad one
+    ledger._db.execute("PRAGMA ignore_check_constraints = ON")
+    ledger.add_transaction(tx(at=now + 3602, amount=Decimal("-1.00")))
+    assert failing(ledger) == {
+        "amount is not positive": "6",
+        "timestamp earlier than the row before": "3",
+        "timestamp in the future": "4, 5, 6",
+        "approved but security-blocked": "5",
+        "possible duplicate charge": "2",
+    }
+
+
+def test_duplicate_charge_needs_the_same_card_merchant_and_amount():
+    ledger = Ledger()
+    for changes in ({}, {"card_ref": "tok_other"}, {"merchant_id": "bakery"}, {"approved": False}):
+        ledger.add_transaction(tx(at=1000, **changes))
+    ledger.add_transaction(tx(at=1061))  # same charge, but over a minute later
+    assert failing(ledger) == {}

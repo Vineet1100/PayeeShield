@@ -102,6 +102,20 @@
   <div class="panel-h"><h2>SQL reports</h2><span>as of page load</span></div>
   {% if ledger %}
   <div class="reports pair">
+    <div class="report wide">
+      {% set checks = reports.data_quality %}
+      {% set failed = checks | selectattr('failing_rows') | list | length %}
+      <h3>Data quality: {% if failed %}{{ failed }} of {{ checks | length }} checks failed{% else %}all {{ checks | length }} checks passed{% endif %}</h3>
+      <a class="mono" href="{{ sql }}data_quality.sql" target="_blank" rel="noopener">data_quality.sql</a>
+      <table>
+        <thead><tr><th>Check</th><th class="r">Failing rows</th><th>Transaction ids</th></tr></thead>
+        <tbody>
+          {% for r in checks %}
+          <tr><td>{{ r.rule | capitalize }}</td><td class="r">{{ r.failing_rows }}</td><td class="mono">{{ r.transaction_ids }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     <div class="report">
       <h3>Approval rate by channel</h3>
       <a class="mono" href="{{ sql }}approval_rate_by_channel.sql" target="_blank" rel="noopener">approval_rate_by_channel.sql</a>

@@ -4,7 +4,6 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Up next
 
-- [ ] **Data quality checks.** Validate the ledger (no negative amounts, no duplicate ids, timestamps in order) before analytics runs, and report anything that fails.
 - [ ] **Type checking and coverage in CI.** Run mypy and fail the build if test coverage drops below the current level.
 - [ ] **Docker setup.** A Dockerfile and docker-compose file that start the bank API, the demo and the MCP server with one command, running as a non-root user.
 - [ ] **Accessibility pass on the live demo.** Keyboard navigation, focus states, screen reader labels and colour contrast to WCAG AA.
@@ -12,6 +11,7 @@ One improvement at a time, top of the list first. Finished items move to **Done*
 
 ## Done
 
+- 2026-12-11: Added a `data_quality.sql` ledger report that flags non-positive amounts, out-of-order and future timestamps, approved-but-blocked payments and possible double charges, shown first on the live demo's SQL reports page and served by the bank API and MCP server.
 - 2026-12-10: Merchant webhooks now name the key id that signed them, and the merchant's receiver can hold an old and a new secret at once, so a webhook secret can be rotated without rejecting events in flight.
 - 2026-12-09: Each bank API client can now have several active signing keys, picked by an `X-Key-Id` header, so a leaked or old key can be replaced without downtime and is refused once removed.
 - 2026-12-08: The live demo now sends every payment result to the merchant as a signed webhook, shows in the payment log whether it was delivered, retried or dead-lettered, and lists undelivered webhooks in the bank page's SQL reports.

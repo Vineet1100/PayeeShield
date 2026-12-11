@@ -441,3 +441,11 @@ def test_bank_page_has_no_charts_before_the_first_payment(client):
     html = client.get("/bank/charts").get_data(as_text=True)
     assert "The charts appear once the ledger has a payment in it." in html
     assert "<svg" not in html
+
+
+def test_bank_reports_start_with_the_data_quality_checks(client):
+    client.post("/api/scan", json={"finger": "owner"})
+    client.post("/api/tap", json={"amount": 10, "hour": 12})
+    html = client.get("/bank/reports").get_data(as_text=True)
+    assert "Data quality: all 5 checks passed" in html
+    assert html.index("data_quality.sql") < html.index("approval_rate_by_channel.sql")
