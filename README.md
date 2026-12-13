@@ -1,8 +1,10 @@
-# Biometric card & fraud analytics
+# PayeeShield
 
-A Streamlit app that simulates a payment card that only works for its owner, plus the bank-side fraud detection behind it.
+**Someone copies your card number and CVV off a receipt. With PayeeShield, those details stop working two minutes later.**
 
-I wanted to see how a few ideas from card security fit together in one place: biometric cards, dynamic CVVs, step-up authentication and transaction monitoring. So I built all three parties (card, merchants, bank) into a single app you can click through.
+PayeeShield is a prototype of a payment card that only works for its owner, plus the bank-side fraud monitoring behind it. The chip stays locked until your fingerprint matches, the CVV on the card is a code that changes every two minutes, and the bank watches every attempt for cloned cards, card testing and spending that does not look like you.
+
+I wanted to see how biometric cards, dynamic CVVs, step-up approval and transaction monitoring fit together, so I built all three sides (card, merchant and bank) into one app you can click through and try to break.
 
 > **Prototype for demonstration only.** This is not a real card, bank or payment service, no real money moves, and it must not be used to process real payments or store real card data. Don't enter a real card number, password or personal details into the demo.
 
@@ -12,7 +14,22 @@ I wanted to see how a few ideas from card security fit together in one place: bi
 
 *33-second walkthrough of the live demo. Click it for the full-quality video with sound.*
 
-It runs on the free plan, so if nobody has visited for 15 minutes the first load takes about a minute while the server wakes up.
+It runs on Render's free plan, so if nobody has visited for 15 minutes the first load takes about a minute while the server wakes up.
+
+## At a glance
+
+| | |
+|---|---|
+| **Field** | FinTech, payments security, fraud analytics |
+| **Languages** | Python, SQL, JavaScript, HTML and CSS |
+| **Web** | Flask (live demo), Streamlit (local app), FastAPI with Pydantic and Uvicorn (bank API), Gunicorn |
+| **Data and ML** | pandas, NumPy, scikit-learn (Local Outlier Factor, Isolation Forest), Plotly, SQLite |
+| **Security** | pyotp (RFC 6238 TOTP), signed requests and webhooks with httpx, Touch ID through passkeys on macOS |
+| **AI agents** | MCP server so AI agents can call the bank's fraud tools |
+| **Testing and CI** | pytest, GitHub Actions security workflow, Dependabot |
+| **Hosting** | Render |
+
+## Inside the live demo
 
 The demo is a Flask app (`web/`) with a page for each mission (pay in store at a terminal in one of four cities, pay online, attack the card, fraud AI), plus a home page that tracks your progress, three bank server pages under the same headline numbers (the log and alerts, charts, and SQL reports), and a how-it-works page. Every rule runs in Python on the server: the fingerprint unlock window, the TOTP codes, the approvals, the attacks, the fraud monitor and the scikit-learn model. Each visitor gets their own card and bank, kept for 2 hours, with payments stored in their own in-memory SQLite ledger. The bank server page runs the analytics SQL from `queries/` on that ledger (data quality checks first, then approval rate by channel and by minute, blocked attempts by reason, volume by hour, merchant risk, undelivered webhooks) and charts the approval rate over time, blocked attempts by reason and fraud alerts by severity, drawn as server-rendered SVG and HTML so the strict Content Security Policy needs no chart script. Every payment result is also sent to the merchant as a signed webhook, checked on the merchant's side by the same `Receiver` the bank API's merchants use, and the payment log shows how each delivery went: the Plateau Cafe endpoint in Montreal is busy and turns away each first attempt, so its webhooks arrive on the retry, and the Harbour Books endpoint in Vancouver is offline, so its webhooks are dead-lettered and show up in the `webhook_dead_letters` report. The page itself only draws the card, runs the hold-to-scan animation and asks the server what happened. On a Mac it asks for your real fingerprint through Touch ID (using a passkey) and sends purchase approvals as a notification on your laptop. On devices without Touch ID the sensor is simulated.
 
@@ -87,8 +104,8 @@ Both differences are significant. B catches 11 more frauds out of 200, but flags
 Needs Python 3.10+.
 
 ```bash
-git clone https://github.com/Vineet1100/biometric-card-fraud-analytics.git
-cd biometric-card-fraud-analytics
+git clone https://github.com/Vineet1100/PayeeShield.git
+cd PayeeShield
 pip install -r requirements.txt
 streamlit run app.py
 ```
@@ -149,7 +166,7 @@ The same reports are served as JSON from `GET /v1/reports/{name}` (for example `
       "command": "python",
       "args": ["-m", "mcp_server.server"],
       "env": {
-        "PYTHONPATH": "/path/to/biometric-card-fraud-analytics",
+        "PYTHONPATH": "/path/to/PayeeShield",
         "MCP_BANK_URL": "http://127.0.0.1:8080",
         "MCP_CLIENT_ID": "fraud-agent",
         "MCP_KEY_ID": "<from your .env>",
@@ -176,7 +193,7 @@ On every push, GitHub Actions runs the tests, black and ruff (formatting and lin
 Run the Flask version on your computer. In Terminal:
 
 ```bash
-cd ~/biometric-card-fraud-analytics          # go into the project folder first
+cd ~/PayeeShield          # go into the project folder first
 python3 -m pip install -r requirements-web.txt   # installs Flask and the other packages (first time only)
 python3 -m web                               # starts the app
 ```
@@ -188,14 +205,14 @@ If something goes wrong:
 | What you see | Why | Fix |
 | --- | --- | --- |
 | `No module named flask` (or `pyotp`, `sklearn`, `numpy`) | The packages aren't installed for the Python you're using | Run the `python3 -m pip install -r requirements-web.txt` line again, then `python3 -m web` |
-| `No module named web` | Terminal isn't in the project folder | Run `cd ~/biometric-card-fraud-analytics` first |
+| `No module named web` | Terminal isn't in the project folder | Run `cd ~/PayeeShield` first |
 | "Access to 127.0.0.1 was denied" (HTTP 403) | You opened port 5000, which macOS uses for AirPlay Receiver | Open http://127.0.0.1:8000 instead |
 | `Address already in use` | The app (or something else) is already running on port 8000 | Stop the other one with Ctrl+C, or run `PORT=8001 python3 -m web` and open port 8001 |
 
 It is hosted on [Render](https://render.com) from `render.yaml`, at https://biometric-card-lab.onrender.com. To set it up again from scratch:
 
 1. Sign in to Render, click **New**, then **Blueprint**.
-2. Paste `https://github.com/Vineet1100/biometric-card-fraud-analytics` under **Public Git Repository** and click **Continue**, then **Deploy Blueprint**. Render reads `render.yaml` and sets everything up, including a random `SECRET_KEY`.
+2. Paste `https://github.com/Vineet1100/PayeeShield` under **Public Git Repository** and click **Continue**, then **Deploy Blueprint**. Render reads `render.yaml` and sets everything up, including a random `SECRET_KEY`.
 
 To publish new changes after pushing to GitHub, open the service in Render and click **Manual Deploy**, then **Deploy latest commit**. To have every push deploy by itself instead, connect your GitHub account in Render (**Account settings**, then **Git providers**).
 
