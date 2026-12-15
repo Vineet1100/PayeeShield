@@ -1,0 +1,41 @@
+name: Ring me
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: What your phone should say
+        required: true
+        default: Hey Vineet, this call came from GitHub Actions.
+      mode:
+        description: Ring the phone or just send a push notification
+        type: choice
+        options: [call, push]
+        default: call
+      caller:
+        description: Name shown on the incoming call
+        default: PayeeShield
+
+permissions: {}
+
+jobs:
+  ring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send to SilyRing
+        env:
+          KEY: ${{ secrets.SILYRING_KEY }}
+          MESSAGE: ${{ inputs.message }}
+          MODE: ${{ inputs.mode }}
+          CALLER: ${{ inputs.caller }}
+        run: |
+          if [ -z "$KEY" ]; then echo "Add the SILYRING_KEY secret first"; exit 1; fi
+          if [ "$MODE" = call ]; then
+            curl -fsS -X POST "https://api.silyring.com/call/$KEY" --url-query "nameCaller=$CALLER" \
+              -H 'Content-Type: text/plain' --data "$MESSAGE" -o /dev/null
+          else
+            curl -fsS -X POST "https://api.silyring.com/push/$KEY" \
+              -H 'Content-Type: text/plain' --data "$MESSAGE" -o /dev/null
+          fi
+          echo "Sent ($MODE)"
