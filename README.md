@@ -16,6 +16,16 @@ I wanted to see how biometric cards, dynamic CVVs, step-up approval and transact
 
 It runs on Render's free plan, so if nobody has visited for 15 minutes the first load takes about a minute while the server wakes up.
 
+## The idea in 30 seconds
+
+A thief has three ways to use your card. PayeeShield blocks each one:
+
+1. **They steal the card.** It won't tap. The chip stays off until your fingerprint unlocks it.
+2. **They copy the number and CVV.** The CVV is a code on a tiny screen that changes every 2 minutes, so the copy stops working.
+3. **They try anyway.** The bank sees every attempt, notices it doesn't look like you, and raises an alert.
+
+That's the whole concept. Everything below is how each step is built.
+
 ## At a glance
 
 | | |

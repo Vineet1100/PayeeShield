@@ -106,3 +106,19 @@ FLOW = [
         "Every attempt is logged, and the fraud monitor looks across the log for patterns a single decline can't show.",
     ),
 ]
+
+# The whole idea on the home page: three ways a thief tries to use a stolen card, and why each fails.
+IDEA = [
+    (
+        "They steal the card",
+        "It won't tap. The chip stays off until the owner's fingerprint unlocks it.",
+    ),
+    (
+        "They copy the number and CVV",
+        "The CVV is a code on a tiny screen that changes every 2 minutes, so the copy stops working.",
+    ),
+    (
+        "They try anyway",
+        "The bank sees every attempt, notices it doesn't look like the owner, and raises an alert.",
+    ),
+]

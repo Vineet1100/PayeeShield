@@ -32,7 +32,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from bank import fraud
 
-from .content import BRIEF, FLOW, MISSIONS
+from .content import BRIEF, FLOW, IDEA, MISSIONS
 from .lab import CARD_PAN, MERCHANTS, STORES, SessionStore
 
 ROUTE_TO_MISSION = {m["route"]: n for n, m in MISSIONS.items()}
@@ -167,7 +167,7 @@ def create_app(config: dict | None = None) -> Flask:
     @app.get("/")
     def home():
         first = next((m for m in MISSIONS if m not in g.lab.done), None)
-        return page("home.html", "home", next_mission=first)
+        return page("home.html", "home", next_mission=first, idea=IDEA)
 
     @app.get("/mission/<route>")
     def mission(route: str):
